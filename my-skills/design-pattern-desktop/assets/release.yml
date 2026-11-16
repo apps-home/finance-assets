@@ -1,0 +1,63 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "Tag da versão (ex: v0.1.0)"
+        required: false
+        default: "v0.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ubuntu-22.04
+            args: ""
+          - platform: windows-latest
+            args: ""
+          # macOS (só se pedido):
+          # - platform: macos-latest
+          #   args: "--target universal-apple-darwin"
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2          # trocar por actions/setup-node@v4 se o repo usa npm/pnpm
+        with: { bun-version: latest }
+
+      - name: Linux deps
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl wget file libxdo-dev libssl-dev \
+            librsvg2-dev patchelf libwebkit2gtk-4.1-dev libappindicator3-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: "./src-tauri -> target" }
+
+      - run: bun install --frozen-lockfile
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # TAURI_SIGNING_PRIVATE_KEY / _PASSWORD só se usar updater
+        with:
+          tagName: ${{ inputs.tag_name || github.ref_name }}
+          releaseName: "__APP_NAME__ ${{ inputs.tag_name || github.ref_name }}"
+          releaseBody: "Veja as notas desta versão e baixe o instalador do seu sistema."
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}
