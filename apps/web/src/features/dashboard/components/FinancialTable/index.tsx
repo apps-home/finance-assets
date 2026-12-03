@@ -11,8 +11,19 @@ import {
   TooltipContent,
   TooltipTrigger
 } from '@lib/ui/components/tooltip'
-import { Coins, Edit, Loader2, Save, TrendingUp, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { cn } from '@lib/ui/lib/utils'
+import {
+  ChevronsLeftRight,
+  Coins,
+  Edit,
+  Eye,
+  EyeOff,
+  Loader2,
+  Save,
+  TrendingUp,
+  X
+} from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { Category } from '@/features/categories/api/types'
 import type { CreateBudgetDTO } from '@/features/dashboard/api/types'
@@ -22,21 +33,181 @@ import { calculateMonthTotal } from '@/features/dashboard/utils/month-data'
 import { getCurrencyData } from '@/infrastructure/services/external/get-currency'
 import { formatCurrency } from '@/shared/utils/format-currency'
 import { formatCurrencyInput } from '@/shared/utils/format-currency-input'
+import { formatNumber } from '@/shared/utils/format-number'
 import { parseValue } from '@/shared/utils/parse-value'
+import { TREND_CLASSES } from '@/shared/utils/trend-classes'
 
 interface FinancialTableProps {
   data: MonthData[]
   categories: Category[]
   year: number
+  /** Meses (1–12) ainda sendo fechados: ficam fora do crescimento do ano */
+  partialMonths?: number[]
   onSaveCell: (dto: CreateBudgetDTO) => Promise<void>
+}
+
+interface GrowthStats {
+  initialValue: number
+  finalValue: number
+  /** Variação do saldo no ano: aportes + valorização */
+  growthDiff: number
+  /** Aportes líquidos informados depois do primeiro mês */
+  contributions: number
+  hasContributions: boolean
+  /** Variação que não veio de aporte (rendimento, valorização, câmbio) */
+  valuation: number
+  /** Valorização sobre o saldo inicial mais os aportes */
+  valuationPercentage: number | null
+}
+
+interface CategoryStats extends GrowthStats {
+  totalDividends: number
+  yieldPercentage: number
+  monthlyYieldPercentage: number
+}
+
+function buildGrowth(
+  points: Array<{ value: number; contribution: number }>
+): GrowthStats {
+  const firstIndex = points.findIndex((point) => point.value > 0)
+  let lastIndex = -1
+
+  points.forEach((point, index) => {
+    if (point.value > 0) lastIndex = index
+  })
+
+  if (firstIndex < 0) {
+    return {
+      initialValue: 0,
+      finalValue: 0,
+      growthDiff: 0,
+      contributions: 0,
+      hasContributions: false,
+      valuation: 0,
+      valuationPercentage: null
+    }
+  }
+
+  const initialValue = points[firstIndex].value
+  const finalValue = points[lastIndex].value
+  const window = points.slice(firstIndex + 1, lastIndex + 1)
+  const contributions = window.reduce(
+    (sum, point) => sum + point.contribution,
+    0
+  )
+  const growthDiff = finalValue - initialValue
+  const valuation = growthDiff - contributions
+  const base = initialValue + Math.max(contributions, 0)
+
+  return {
+    initialValue,
+    finalValue,
+    growthDiff,
+    contributions,
+    hasContributions: window.some((point) => point.contribution !== 0),
+    valuation,
+    valuationPercentage: base > 0 ? (valuation / base) * 100 : null
+  }
+}
+
+const signed = (value: number) =>
+  `${value >= 0 ? '+' : ''}${formatCurrency(value)}`
+
+function GrowthCell({ stats, total }: { stats: GrowthStats; total?: boolean }) {
+  const isPositive = stats.growthDiff >= 0
+  const isValuationPositive = stats.valuation >= 0
+
+  return (
+    <div className="flex flex-col items-end gap-0.5 text-right">
+      <span
+        className={cn(
+          'font-semibold text-sm tabular-nums',
+          total && 'font-bold',
+          isPositive ? 'text-primary' : TREND_CLASSES.negative.text
+        )}
+      >
+        {signed(stats.growthDiff)}
+      </span>
+      {stats.hasContributions ? (
+        <>
+          <span className="whitespace-nowrap text-[11px] text-muted-foreground tabular-nums">
+            Aportes {signed(stats.contributions)}
+          </span>
+          <span
+            className={cn(
+              'inline-flex items-center whitespace-nowrap rounded px-1.5 py-0.5 font-medium text-[11px] tabular-nums',
+              isValuationPositive
+                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                : 'bg-red-500/10 text-red-600 dark:text-red-400'
+            )}
+          >
+            Valorização {signed(stats.valuation)}
+            {stats.valuationPercentage !== null &&
+              ` (${stats.valuationPercentage >= 0 ? '+' : ''}${formatNumber(stats.valuationPercentage, 1)}%)`}
+          </span>
+        </>
+      ) : (
+        <span className="whitespace-nowrap text-[11px] text-muted-foreground">
+          aportes não informados
+        </span>
+      )}
+    </div>
+  )
 }
 
 export function FinancialTable({
   data,
   categories,
   year,
+  partialMonths = [],
   onSaveCell
 }: FinancialTableProps) {
+  const [showEmptyCategories, setShowEmptyCategories] = useState(false)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const [scrollEdges, setScrollEdges] = useState({ left: false, right: false })
+
+  const updateScrollEdges = useCallback(() => {
+    const element = scrollRef.current
+    if (!element) return
+
+    const maxScroll = element.scrollWidth - element.clientWidth
+
+    setScrollEdges({
+      left: element.scrollLeft > 1,
+      right: element.scrollLeft < maxScroll - 1
+    })
+  }, [])
+
+  // Categorias sem saldo em nenhum mês do ano ficam recolhidas
+  const emptyCategoryIds = useMemo(
+    () =>
+      new Set(
+        categories
+          .filter((cat) =>
+            data.every((row) => !((row[cat.name] as number) > 0))
+          )
+          .map((cat) => cat.id)
+      ),
+    [categories, data]
+  )
+
+  const visibleCategories = showEmptyCategories
+    ? categories
+    : categories.filter((cat) => !emptyCategoryIds.has(cat.id))
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: recalcula ao mudar as colunas
+  useEffect(() => {
+    updateScrollEdges()
+
+    const element = scrollRef.current
+    if (!element || typeof ResizeObserver === 'undefined') return
+
+    const observer = new ResizeObserver(updateScrollEdges)
+    observer.observe(element)
+
+    return () => observer.disconnect()
+  }, [updateScrollEdges, visibleCategories.length])
+
   const [editingCell, setEditingCell] = useState<{
     row: number
     col: string
@@ -133,58 +304,24 @@ export function FinancialTable({
   }
 
   const summaryStats = useMemo(() => {
-    if (!data.length || !categories.length) {
-      return {
-        categories: {} as Record<
-          string,
-          {
-            totalDividends: number
-            initialValue: number
-            finalValue: number
-            growthDiff: number
-            growthPercentage: number | null
-            yieldPercentage: number
-            monthlyYieldPercentage: number
-          }
-        >,
-        overall: {
-          totalDividends: 0,
-          growthDiff: 0,
-          growthPercentage: null as number | null,
-          yieldPercentage: 0
-        }
-      }
-    }
-
-    const categoryStats: Record<
-      string,
-      {
-        totalDividends: number
-        initialValue: number
-        finalValue: number
-        growthDiff: number
-        growthPercentage: number | null
-        yieldPercentage: number
-        monthlyYieldPercentage: number
-      }
-    > = {}
-
+    const categoryStats: Record<string, CategoryStats> = {}
     let overallTotalDividends = 0
+
+    // Meses parciais não entram no crescimento: o saldo deles está incompleto
+    const closedRows = data.filter(
+      (row) => !partialMonths.includes(row.monthIndex)
+    )
+    const numberAt = (row: MonthData, key: string) =>
+      typeof row[key] === 'number' ? (row[key] as number) : 0
 
     categories.forEach((cat) => {
       let totalDividends = 0
-      let initialValue: number | null = null
-      let finalValue: number | null = null
       let activeMonthsCount = 0
       let totalMonthlyYield = 0
 
       data.forEach((row) => {
-        const val =
-          typeof row[cat.name] === 'number' ? (row[cat.name] as number) : 0
-        const divVal =
-          typeof row[`${cat.name}_dividend`] === 'number'
-            ? (row[`${cat.name}_dividend`] as number)
-            : 0
+        const val = numberAt(row, cat.name)
+        const divVal = numberAt(row, `${cat.name}_dividend`)
 
         totalDividends += divVal
 
@@ -193,80 +330,45 @@ export function FinancialTable({
           if (divVal > 0) {
             totalMonthlyYield += (divVal / val) * 100
           }
-          if (initialValue === null) {
-            initialValue = val
-          }
-          finalValue = val
         }
       })
 
       overallTotalDividends += totalDividends
 
-      const resolvedInitial = initialValue ?? 0
-      const resolvedFinal = finalValue ?? 0
-      const growthDiff = resolvedFinal - resolvedInitial
-      const growthPercentage =
-        resolvedInitial > 0
-          ? (growthDiff / resolvedInitial) * 100
-          : resolvedFinal > 0
-            ? 100
-            : null
-
-      const yieldPercentage =
-        resolvedFinal > 0 ? (totalDividends / resolvedFinal) * 100 : 0
-
-      const monthlyYieldPercentage =
-        activeMonthsCount > 0 ? totalMonthlyYield / activeMonthsCount : 0
+      const growth = buildGrowth(
+        closedRows.map((row) => ({
+          value: numberAt(row, cat.name),
+          contribution: numberAt(row, `${cat.name}_contribution`)
+        }))
+      )
 
       categoryStats[cat.name] = {
+        ...growth,
         totalDividends,
-        initialValue: resolvedInitial,
-        finalValue: resolvedFinal,
-        growthDiff,
-        growthPercentage,
-        yieldPercentage,
-        monthlyYieldPercentage
+        yieldPercentage:
+          growth.finalValue > 0
+            ? (totalDividends / growth.finalValue) * 100
+            : 0,
+        monthlyYieldPercentage:
+          activeMonthsCount > 0 ? totalMonthlyYield / activeMonthsCount : 0
       }
     })
 
-    let overallInitial: number | null = null
-    let overallFinal: number | null = null
-
-    data.forEach((row) => {
-      const total = calculateMonthTotal(row)
-      if (total > 0) {
-        if (overallInitial === null) {
-          overallInitial = total
-        }
-        overallFinal = total
-      }
-    })
-
-    const resolvedOverallInitial = overallInitial ?? 0
-    const resolvedOverallFinal = overallFinal ?? 0
-    const overallGrowthDiff = resolvedOverallFinal - resolvedOverallInitial
-    const overallGrowthPercentage =
-      resolvedOverallInitial > 0
-        ? (overallGrowthDiff / resolvedOverallInitial) * 100
-        : resolvedOverallFinal > 0
-          ? 100
-          : null
-
-    const overallYieldPercentage =
-      resolvedOverallFinal > 0
-        ? (overallTotalDividends / resolvedOverallFinal) * 100
-        : 0
+    const overall = buildGrowth(
+      closedRows.map((row) => ({
+        value: calculateMonthTotal(row),
+        contribution: categories.reduce(
+          (sum, cat) => sum + numberAt(row, `${cat.name}_contribution`),
+          0
+        )
+      }))
+    )
 
     return {
       categories: categoryStats,
-      overall: {
-        totalDividends: overallTotalDividends,
-        growthDiff: overallGrowthDiff,
-        growthPercentage: overallGrowthPercentage,
-        yieldPercentage: overallYieldPercentage
-      }
+      overall: { ...overall, totalDividends: overallTotalDividends }
     }
-  }, [data, categories])
+  }, [data, categories, partialMonths])
 
   const { currentYear, currentMonthIndex } = useMemo(() => {
     const now = new Date()
@@ -492,239 +594,268 @@ export function FinancialTable({
     )
   }
 
+  const stickyLeftShadow = scrollEdges.left
+    ? 'shadow-[10px_0_12px_-8px_color-mix(in_oklab,var(--foreground)_25%,transparent)]'
+    : ''
+  const stickyRightShadow = scrollEdges.right
+    ? 'shadow-[-10px_0_12px_-8px_color-mix(in_oklab,var(--foreground)_25%,transparent),-1px_0_0_var(--border)]'
+    : 'shadow-[-1px_0_0_var(--border)]'
+
   return (
-    <div className="no-scrollbar overflow-x-auto rounded-md">
-      <table className="w-full min-w-max">
-        <thead className="border-border border-b bg-muted/50 text-xs">
-          <tr>
-            <th className="sticky left-0 z-10 bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))] px-2 py-3.5 text-left font-semibold text-muted-foreground uppercase tracking-wider sm:px-4">
-              Mês
-            </th>
-            {categories.map((cat) => (
+    <div className="space-y-2">
+      {(scrollEdges.left || scrollEdges.right || emptyCategoryIds.size > 0) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+          <span className="flex items-center gap-1.5">
+            {(scrollEdges.left || scrollEdges.right) && (
+              <>
+                <ChevronsLeftRight className="size-3.5" />
+                Role para o lado para ver todas as categorias
+              </>
+            )}
+          </span>
+          {emptyCategoryIds.size > 0 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowEmptyCategories((value) => !value)}
+              className="h-7 gap-1.5 px-2 text-[11px]"
+            >
+              {showEmptyCategories ? (
+                <EyeOff className="size-3.5" />
+              ) : (
+                <Eye className="size-3.5" />
+              )}
+              {showEmptyCategories
+                ? 'Ocultar categorias sem saldo'
+                : `Mostrar ${emptyCategoryIds.size} ${emptyCategoryIds.size === 1 ? 'categoria' : 'categorias'} sem saldo`}
+            </Button>
+          )}
+        </div>
+      )}
+      <div
+        ref={scrollRef}
+        onScroll={updateScrollEdges}
+        className="overflow-x-auto rounded-md"
+      >
+        <table className="w-full min-w-max">
+          <thead className="border-border border-b bg-muted/50 text-xs">
+            <tr>
               <th
-                key={cat.id}
-                className="whitespace-nowrap px-2 py-3.5 text-right font-semibold text-muted-foreground sm:px-4 sm:pr-8"
+                className={`sticky left-0 z-10 bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))] px-2 py-3.5 text-left font-semibold text-muted-foreground uppercase tracking-wider sm:px-4 ${stickyLeftShadow}`}
               >
-                {cat.name}
+                Mês
               </th>
-            ))}
-            <th className="sticky right-0 z-10 bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))] px-2 py-3.5 text-right font-semibold text-primary uppercase tracking-wider shadow-[-1px_0_0_var(--border)] sm:px-4">
-              Total
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.map((row, index) => {
-            const rowTotal = calculateMonthTotal(row)
-            const isZeroMonth = rowTotal === 0
-            const isCurrentMonth =
-              year === currentYear && index === currentMonthIndex
-
-            return (
-              <tr
-                key={row.month}
-                className={`border-border/60 border-b transition-colors ${
-                  isCurrentMonth
-                    ? 'bg-primary/5 hover:bg-primary/10'
-                    : isZeroMonth
-                      ? 'opacity-40 hover:bg-muted/30 hover:opacity-100'
-                      : 'hover:bg-muted/30'
-                }`}
+              {visibleCategories.map((cat) => (
+                <th
+                  key={cat.id}
+                  className="whitespace-nowrap px-2 py-3.5 text-right font-semibold text-muted-foreground sm:px-4 sm:pr-8"
+                >
+                  {cat.name}
+                </th>
+              ))}
+              <th
+                className={`sticky right-0 z-10 bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))] px-2 py-3.5 text-right font-semibold text-primary uppercase tracking-wider sm:px-4 ${stickyRightShadow}`}
               >
-                <td className="sticky left-0 z-10 whitespace-nowrap bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))] px-2 py-3.5 font-semibold text-foreground text-xs sm:px-4">
-                  <div className="flex items-center gap-2">
-                    <span>{row.month}</span>
-                    {isCurrentMonth && (
-                      <span className="rounded bg-primary/15 px-1.5 py-0.5 font-semibold text-[10px] text-primary">
-                        Atual
-                      </span>
-                    )}
-                  </div>
-                </td>
-                {categories.map((cat) => {
-                  const dividendVal =
-                    typeof row[`${cat.name}_dividend`] === 'number'
-                      ? (row[`${cat.name}_dividend`] as number)
-                      : undefined
-                  const contributionVal =
-                    typeof row[`${cat.name}_contribution`] === 'number'
-                      ? (row[`${cat.name}_contribution`] as number)
-                      : undefined
-                  const cellExchangeRate =
-                    typeof row[`${cat.name}_exchangeRate`] === 'number'
-                      ? (row[`${cat.name}_exchangeRate`] as number)
-                      : undefined
-
-                  return (
-                    <td
-                      key={`${row.month}-${cat.id}`}
-                      className="px-2 py-4 text-right text-muted-foreground sm:px-4"
-                    >
-                      {renderCell(
-                        index,
-                        cat.name,
-                        row[cat.name],
-                        dividendVal,
-                        cellExchangeRate,
-                        contributionVal
-                      )}
-                    </td>
-                  )
-                })}
-                <td className="sticky right-0 z-10 whitespace-nowrap bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))] px-2 py-3.5 text-right text-xs shadow-[-1px_0_0_var(--border)] sm:px-4">
-                  {rowTotal > 0 ? (
-                    <span className="font-bold text-primary text-sm tabular-nums">
-                      {formatCurrency(rowTotal)}
-                    </span>
-                  ) : (
-                    <span className="font-mono text-muted-foreground/30 text-xs">
-                      —
-                    </span>
-                  )}
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-        <tfoot className="border-primary/30 border-t-2 bg-muted/30 font-medium">
-          <tr className="group/foot border-border/60 border-b transition-colors hover:bg-muted/40">
-            <td className="sticky left-0 z-10 whitespace-nowrap bg-[color-mix(in_oklab,var(--muted)_30%,var(--card))] px-2 py-3.5 text-left transition-colors group-hover/foot:bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))] sm:px-4">
-              <div className="flex items-center gap-2">
-                <div className="rounded bg-primary/10 p-1">
-                  <Coins className="size-3.5 text-primary" />
-                </div>
-                <span className="font-semibold text-foreground text-xs">
-                  Dividendos Anuais
-                </span>
-              </div>
-            </td>
-            {categories.map((cat) => {
-              const catStat = summaryStats.categories[cat.name]
-              const hasDividends = catStat && catStat.totalDividends > 0
+                Total
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.map((row, index) => {
+              const rowTotal = calculateMonthTotal(row)
+              const isZeroMonth = rowTotal === 0
+              const isCurrentMonth =
+                year === currentYear && index === currentMonthIndex
+              const isPartialMonth = partialMonths.includes(row.monthIndex)
 
               return (
-                <td
-                  key={`foot-div-${cat.id}`}
-                  className="px-2 py-3.5 text-right text-xs sm:px-4 sm:pr-8"
+                <tr
+                  key={row.month}
+                  className={`border-border/60 border-b transition-colors ${
+                    isCurrentMonth
+                      ? 'bg-primary/5 hover:bg-primary/10'
+                      : isZeroMonth
+                        ? 'opacity-40 hover:bg-muted/30 hover:opacity-100'
+                        : 'hover:bg-muted/30'
+                  }`}
                 >
-                  {hasDividends ? (
-                    <div className="flex flex-col items-end text-right">
-                      <span className="font-bold text-primary text-sm tabular-nums">
-                        {formatCurrency(catStat.totalDividends)}
-                      </span>
-                      {catStat.yieldPercentage > 0 && (
-                        <span className="mt-0.5 inline-flex items-center whitespace-nowrap rounded bg-primary/10 px-1.5 py-0.5 font-medium font-mono text-primary text-xs">
-                          DY: {catStat.yieldPercentage.toFixed(2)}% a.a. •{' '}
-                          {catStat.monthlyYieldPercentage.toFixed(2)}% a.m.
+                  <td
+                    className={`sticky left-0 z-10 whitespace-nowrap bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))] px-2 py-3.5 font-semibold text-foreground text-xs sm:px-4 ${stickyLeftShadow}`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span>{row.month}</span>
+                      {isCurrentMonth && (
+                        <span className="rounded bg-primary/15 px-1.5 py-0.5 font-semibold text-[10px] text-primary">
+                          Atual
                         </span>
                       )}
+                      {isPartialMonth && (
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-[10px] text-amber-600 dark:text-amber-400">
+                                Parcial
+                              </span>
+                            }
+                          />
+                          <TooltipContent>
+                            Faltam categorias neste mês; ele fica fora dos
+                            totais
+                          </TooltipContent>
+                        </Tooltip>
+                      )}
                     </div>
-                  ) : (
-                    <div className="flex justify-end">
-                      <span className="items-center font-mono text-muted-foreground/40 text-xs">
+                  </td>
+                  {visibleCategories.map((cat) => {
+                    const dividendVal =
+                      typeof row[`${cat.name}_dividend`] === 'number'
+                        ? (row[`${cat.name}_dividend`] as number)
+                        : undefined
+                    const contributionVal =
+                      typeof row[`${cat.name}_contribution`] === 'number'
+                        ? (row[`${cat.name}_contribution`] as number)
+                        : undefined
+                    const cellExchangeRate =
+                      typeof row[`${cat.name}_exchangeRate`] === 'number'
+                        ? (row[`${cat.name}_exchangeRate`] as number)
+                        : undefined
+
+                    return (
+                      <td
+                        key={`${row.month}-${cat.id}`}
+                        className="px-2 py-4 text-right text-muted-foreground sm:px-4"
+                      >
+                        {renderCell(
+                          index,
+                          cat.name,
+                          row[cat.name],
+                          dividendVal,
+                          cellExchangeRate,
+                          contributionVal
+                        )}
+                      </td>
+                    )
+                  })}
+                  <td
+                    className={`sticky right-0 z-10 whitespace-nowrap bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))] px-2 py-3.5 text-right text-xs sm:px-4 ${stickyRightShadow}`}
+                  >
+                    {rowTotal > 0 ? (
+                      <span className="font-bold text-primary text-sm tabular-nums">
+                        {formatCurrency(rowTotal)}
+                      </span>
+                    ) : (
+                      <span className="font-mono text-muted-foreground/30 text-xs">
                         —
                       </span>
-                    </div>
-                  )}
-                </td>
+                    )}
+                  </td>
+                </tr>
               )
             })}
-            <td className="sticky right-0 z-10 bg-[color-mix(in_oklab,var(--muted)_30%,var(--card))] px-2 py-3.5 text-right text-[13px] shadow-[-1px_0_0_var(--border)] transition-colors group-hover/foot:bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))] sm:px-4">
-              <span className="font-bold text-[13px] text-primary">
-                {formatCurrency(summaryStats.overall.totalDividends)}
-              </span>
-            </td>
-          </tr>
-          <tr className="group/foot transition-colors hover:bg-muted/40">
-            <td className="sticky left-0 z-10 whitespace-nowrap bg-[color-mix(in_oklab,var(--muted)_30%,var(--card))] px-2 py-3.5 text-left transition-colors group-hover/foot:bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))] sm:px-4">
-              <div className="flex items-center gap-2">
-                <div className="rounded bg-primary/10 p-1">
-                  <TrendingUp className="size-3.5 text-primary" />
+          </tbody>
+          <tfoot className="border-primary/30 border-t-2 bg-muted/30 font-medium">
+            <tr className="group/foot border-border/60 border-b transition-colors hover:bg-muted/40">
+              <td
+                className={`sticky left-0 z-10 whitespace-nowrap bg-[color-mix(in_oklab,var(--muted)_30%,var(--card))] px-2 py-3.5 text-left transition-colors group-hover/foot:bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))] sm:px-4 ${stickyLeftShadow}`}
+              >
+                <div className="flex items-center gap-2">
+                  <div className="rounded bg-primary/10 p-1">
+                    <Coins className="size-3.5 text-primary" />
+                  </div>
+                  <span className="font-semibold text-foreground text-xs">
+                    Dividendos Anuais
+                  </span>
                 </div>
-                <span className="font-semibold text-foreground text-xs">
-                  Crescimento no Ano
+              </td>
+              {visibleCategories.map((cat) => {
+                const catStat = summaryStats.categories[cat.name]
+                const hasDividends = catStat && catStat.totalDividends > 0
+
+                return (
+                  <td
+                    key={`foot-div-${cat.id}`}
+                    className="px-2 py-3.5 text-right text-xs sm:px-4 sm:pr-8"
+                  >
+                    {hasDividends ? (
+                      <div className="flex flex-col items-end text-right">
+                        <span className="font-bold text-primary text-sm tabular-nums">
+                          {formatCurrency(catStat.totalDividends)}
+                        </span>
+                        {catStat.yieldPercentage > 0 && (
+                          <span className="mt-0.5 inline-flex items-center whitespace-nowrap rounded bg-primary/10 px-1.5 py-0.5 font-medium text-[11px] text-primary tabular-nums">
+                            DY {formatNumber(catStat.yieldPercentage)}% a.a. ·{' '}
+                            {formatNumber(catStat.monthlyYieldPercentage)}% a.m.
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex justify-end">
+                        <span className="items-center font-mono text-muted-foreground/40 text-xs">
+                          —
+                        </span>
+                      </div>
+                    )}
+                  </td>
+                )
+              })}
+              <td
+                className={`sticky right-0 z-10 bg-[color-mix(in_oklab,var(--muted)_30%,var(--card))] px-2 py-3.5 text-right text-[13px] transition-colors group-hover/foot:bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))] sm:px-4 ${stickyRightShadow}`}
+              >
+                <span className="font-bold text-[13px] text-primary">
+                  {formatCurrency(summaryStats.overall.totalDividends)}
                 </span>
-              </div>
-            </td>
-            {categories.map((cat) => {
-              const catStat = summaryStats.categories[cat.name]
-              if (
-                !catStat ||
-                (catStat.initialValue === 0 && catStat.finalValue === 0)
-              ) {
+              </td>
+            </tr>
+            <tr className="group/foot transition-colors hover:bg-muted/40">
+              <td
+                className={`sticky left-0 z-10 whitespace-nowrap bg-[color-mix(in_oklab,var(--muted)_30%,var(--card))] px-2 py-3.5 text-left transition-colors group-hover/foot:bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))] sm:px-4 ${stickyLeftShadow}`}
+              >
+                <div className="flex items-center gap-2">
+                  <div className="rounded bg-primary/10 p-1">
+                    <TrendingUp className="size-3.5 text-primary" />
+                  </div>
+                  <span className="font-semibold text-foreground text-xs">
+                    Crescimento no Ano
+                  </span>
+                </div>
+              </td>
+              {visibleCategories.map((cat) => {
+                const catStat = summaryStats.categories[cat.name]
+                if (
+                  !catStat ||
+                  (catStat.initialValue === 0 && catStat.finalValue === 0)
+                ) {
+                  return (
+                    <td
+                      key={`foot-growth-${cat.id}`}
+                      className="px-2 py-3.5 text-right text-muted-foreground/40 text-xs sm:px-4 sm:pr-8"
+                    >
+                      <div className="flex justify-end font-mono">
+                        <span>—</span>
+                      </div>
+                    </td>
+                  )
+                }
+
                 return (
                   <td
                     key={`foot-growth-${cat.id}`}
-                    className="px-2 py-3.5 text-right text-muted-foreground/40 text-xs sm:px-4 sm:pr-8"
+                    className="px-2 py-3.5 text-right text-xs sm:px-4 sm:pr-8"
                   >
-                    <div className="flex justify-end font-mono">
-                      <span>—</span>
-                    </div>
+                    <GrowthCell stats={catStat} />
                   </td>
                 )
-              }
-
-              const isPositive = catStat.growthDiff >= 0
-
-              return (
-                <td
-                  key={`foot-growth-${cat.id}`}
-                  className="px-2 py-3.5 text-right text-xs sm:px-4 sm:pr-8"
-                >
-                  <div className="flex flex-col items-end text-right">
-                    <span
-                      className={`font-semibold text-sm tabular-nums ${
-                        isPositive ? 'text-primary' : 'text-destructive'
-                      }`}
-                    >
-                      {isPositive ? '+' : ''}
-                      {formatCurrency(catStat.growthDiff)}
-                    </span>
-                    {catStat.growthPercentage !== null && (
-                      <span
-                        className={`mt-0.5 inline-flex items-center rounded px-1.5 py-0.5 font-medium text-xs ${
-                          isPositive
-                            ? 'bg-emerald-500/10 text-emerald-400'
-                            : 'bg-rose-500/10 text-rose-400'
-                        }`}
-                      >
-                        {isPositive ? '+' : ''}
-                        {catStat.growthPercentage.toFixed(1)}%
-                      </span>
-                    )}
-                  </div>
-                </td>
-              )
-            })}
-            <td className="sticky right-0 z-10 bg-[color-mix(in_oklab,var(--muted)_30%,var(--card))] px-2 py-3.5 text-right text-sm shadow-[-1px_0_0_var(--border)] transition-colors group-hover/foot:bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))] sm:px-4">
-              <div className="flex flex-col items-end text-right">
-                <span
-                  className={`font-bold text-sm ${
-                    summaryStats.overall.growthDiff >= 0
-                      ? 'text-primary'
-                      : 'text-destructive'
-                  }`}
-                >
-                  {summaryStats.overall.growthDiff >= 0 ? '+' : ''}
-                  {formatCurrency(summaryStats.overall.growthDiff)}
-                </span>
-                {summaryStats.overall.growthPercentage !== null && (
-                  <span
-                    className={`mt-0.5 inline-flex items-center rounded px-1.5 py-0.5 font-medium text-xs ${
-                      summaryStats.overall.growthDiff >= 0
-                        ? 'bg-emerald-500/10 text-emerald-400'
-                        : 'bg-rose-500/10 text-rose-400'
-                    }`}
-                  >
-                    {summaryStats.overall.growthPercentage >= 0 ? '+' : ''}
-                    {summaryStats.overall.growthPercentage.toFixed(1)}%
-                  </span>
-                )}
-              </div>
-            </td>
-          </tr>
-        </tfoot>
-      </table>
+              })}
+              <td
+                className={`sticky right-0 z-10 bg-[color-mix(in_oklab,var(--muted)_30%,var(--card))] px-2 py-3.5 text-right text-sm transition-colors group-hover/foot:bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))] sm:px-4 ${stickyRightShadow}`}
+              >
+                <GrowthCell stats={summaryStats.overall} total />
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
     </div>
   )
 }

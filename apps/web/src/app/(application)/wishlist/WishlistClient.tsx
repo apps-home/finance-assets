@@ -29,7 +29,10 @@ import {
   useUpdateWishlistItem,
   useWishlist
 } from '@/features/wishlist/hooks/use-wishlist'
-import { TARGET_STATUS_OPTIONS } from '@/features/wishlist/utils/target-price'
+import {
+  sortByTargetDistance,
+  TARGET_STATUS_OPTIONS
+} from '@/features/wishlist/utils/target-price'
 import { DollarRateBadge } from '@/shared/components/DollarRateBadge'
 import { ListFilters } from '@/shared/components/ListFilters'
 import { useListFilters } from '@/shared/hooks/use-list-filters'
@@ -74,7 +77,16 @@ export default function WishlistClient() {
     ]
   )
 
-  const { data: filteredItems = [], isLoading } = useWishlist(params)
+  const { data: listedItems = [], isLoading } = useWishlist(params)
+
+  // Sem ordenação escolhida, o que está mais perto do alvo vem primeiro
+  const filteredItems = useMemo(
+    () =>
+      filters.sort === 'DEFAULT'
+        ? sortByTargetDistance(listedItems)
+        : listedItems,
+    [listedItems, filters.sort]
+  )
   const { mutateAsync: createWishlist, isPending: isCreating } =
     useCreateWishlistItem()
   const { mutateAsync: updateWishlist, isPending: isUpdating } =

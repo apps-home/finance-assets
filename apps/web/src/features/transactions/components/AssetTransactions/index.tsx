@@ -162,7 +162,7 @@ export function AssetTransactions({ asset }: AssetTransactionsProps) {
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="size-7 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        className="size-7 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                         aria-label="Excluir operação"
                         onClick={() => setDeleting(transaction)}
                       >

@@ -1,6 +1,8 @@
-import { Activity, Landmark, LineChart, TrendingUp } from 'lucide-react'
+import { cn } from '@lib/ui/lib/utils'
+import { Activity, Gauge, Landmark, LineChart, TrendingUp } from 'lucide-react'
 
 import { StatCard } from '@/features/dashboard/components/StatCard'
+import { formatNumber } from '@/shared/utils/format-number'
 import { formatPercentage } from '@/shared/utils/format-percentage'
 
 import type { PerformancePeriodSummary } from '../../api/types'
@@ -50,7 +52,10 @@ export function PerformanceSummary({
   return (
     <div
       data-slot="performance-summary"
-      className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+      className={cn(
+        'grid grid-cols-1 gap-4 sm:grid-cols-2',
+        betaIbov === null ? 'xl:grid-cols-4' : 'lg:grid-cols-3 xl:grid-cols-5'
+      )}
     >
       <StatCard
         title="Sua carteira"
@@ -80,8 +85,8 @@ export function PerformanceSummary({
       {betaIbov !== null && (
         <StatCard
           title="Beta vs Ibovespa"
-          value={betaIbov.toFixed(2)}
-          icon={Activity}
+          value={formatNumber(betaIbov)}
+          icon={Gauge}
           subtitle={describeBeta(betaIbov)}
         />
       )}

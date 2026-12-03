@@ -7,10 +7,15 @@ import Link from 'next/link'
 
 import { useProjectionBaseline } from '@/features/performance/hooks/use-projection-baseline'
 import {
+  parseReturnInput,
+  useProjectionReturn
+} from '@/features/performance/hooks/use-projection-return'
+import {
   formatDuration,
   reachDate
 } from '@/features/performance/utils/projection'
 import { formatCurrency } from '@/shared/utils/format-currency'
+import { formatNumber } from '@/shared/utils/format-number'
 
 import {
   DEFAULT_MILESTONE_RETURN_PCT,
@@ -37,6 +42,7 @@ export function PatrimonyMilestoneBanner({
   extraNetBalance = 0
 }: PatrimonyMilestoneBannerProps) {
   const baseline = useProjectionBaseline()
+  const [customReturnInput] = useProjectionReturn()
 
   if (baseline.isLoading) {
     return <Skeleton className="h-40 w-full rounded-xl" />
@@ -46,7 +52,11 @@ export function PatrimonyMilestoneBanner({
   if (wealth <= 0) return null
 
   const progress = getMilestoneProgress(wealth)
-  const returnPct = baseline.historicalReturnPct ?? DEFAULT_MILESTONE_RETURN_PCT
+  const customReturnPct = parseReturnInput(customReturnInput)
+  const returnPct =
+    customReturnPct ??
+    baseline.historicalReturnPct ??
+    DEFAULT_MILESTONE_RETURN_PCT
   const contribution = Math.max(baseline.averageContribution, 0)
 
   const financialTarget =
@@ -169,11 +179,19 @@ export function PatrimonyMilestoneBanner({
             </p>
           )}
           <p className="text-[11px] text-muted-foreground">
-            Rentabilidade de {returnPct.toFixed(1)}% a.a.{' '}
-            {baseline.historicalReturnPct != null
-              ? '(histórica da carteira)'
-              : '(padrão: menos de 12 meses de histórico)'}
-            , valores nominais.
+            Rentabilidade de {formatNumber(returnPct, 1)}% a.a.{' '}
+            {customReturnPct != null
+              ? '(fixada por você na Projeção)'
+              : baseline.historicalReturnPct != null
+                ? `(média anual da carteira em ${baseline.historicalReturnMonths} meses, na página Rentabilidade)`
+                : '(padrão: menos de 12 meses de histórico)'}
+            , valores nominais.{' '}
+            <Link
+              href="/performance"
+              className="text-primary underline-offset-2 hover:underline"
+            >
+              Fixar outra taxa
+            </Link>
           </p>
         </div>
       )}

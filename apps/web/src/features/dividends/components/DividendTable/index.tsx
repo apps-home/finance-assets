@@ -186,7 +186,7 @@ export function DividendTable({
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="size-8 text-destructive hover:text-destructive"
+                            className="size-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                             aria-label="Excluir provento"
                             onClick={() => onDelete(item)}
                           >

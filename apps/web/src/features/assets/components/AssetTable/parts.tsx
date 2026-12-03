@@ -71,7 +71,7 @@ export function RowActions({ asset, onEdit, onDelete }: RowActionsProps) {
             <Button
               variant="ghost"
               size="icon"
-              className="size-7 text-destructive hover:text-destructive/80"
+              className="size-7 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
               aria-label="Remover ativo"
               onClick={() => onDelete(asset)}
             >

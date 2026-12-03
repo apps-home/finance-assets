@@ -47,13 +47,13 @@ export interface MonthlyFinancialData {
 }
 
 export type GenerateInsightsPayload =
-	| ({ mode: 'month' } & MonthlyFinancialData)
-	| {
-			mode: 'year'
-			year?: string
-			monthlyBreakdown: Record<string, string | number>[]
-			summary: MonthlyFinancialData
-	  }
+  | ({ mode: 'month' } & MonthlyFinancialData)
+  | {
+      mode: 'year'
+      year?: string
+      monthlyBreakdown: Record<string, string | number>[]
+      summary: MonthlyFinancialData
+    }
 
 export enum PatrimonyItemType {
   REAL_ESTATE = 'REAL_ESTATE',

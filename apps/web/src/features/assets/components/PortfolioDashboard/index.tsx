@@ -28,6 +28,7 @@ import type {
 import { usePortfolioSummary } from '@/features/assets/hooks/use-assets'
 import { StatCard } from '@/features/dashboard/components/StatCard'
 import { formatCurrency } from '@/shared/utils/format-currency'
+import { TREND_CLASSES } from '@/shared/utils/trend-classes'
 
 const chartColor = (index: number) => `var(--chart-${(index % 6) + 1})`
 
@@ -120,7 +121,7 @@ function AllocationTooltip({ active, payload, data }: AllocationTooltipProps) {
           <dd
             className={cn(
               'font-medium tabular-nums',
-              isProfit ? 'text-primary' : 'text-destructive'
+              isProfit ? 'text-primary' : TREND_CLASSES.negative.text
             )}
           >
             {isProfit ? '+' : ''}
@@ -262,7 +263,7 @@ function Ranking({
                     ? 'text-muted-foreground'
                     : isPositive
                       ? 'text-primary'
-                      : 'text-destructive'
+                      : TREND_CLASSES.negative.text
                 )}
               >
                 {metric === 'portfolioPercentage'
@@ -317,7 +318,10 @@ function MacroAllocationBar({ data }: { data?: MacroAllocation }) {
 
       <div className="flex items-center justify-between text-muted-foreground text-xs">
         <span>Risco / Crescimento</span>
-        <span>Patrimônio Total: {formatCurrency(data.totalBalance ?? 0)}</span>
+        <span>
+          Patrimônio a mercado (cotação atual):{' '}
+          {formatCurrency(data.totalBalance ?? 0)}
+        </span>
         <span>Segurança / Liquidez</span>
       </div>
     </div>

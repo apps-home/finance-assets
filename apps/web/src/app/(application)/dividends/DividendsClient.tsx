@@ -111,6 +111,16 @@ export default function DividendsClient() {
 
   const currentMonthName = MONTH_NAMES[new Date().getMonth()]
 
+  // A lista traz também os pagamentos futuros do ano (data com já passou)
+  const todayKey = new Date().toISOString().slice(0, 10)
+  const upcomingInList = dividends.filter(
+    (item) => item.dividend.paymentDate.slice(0, 10) > todayKey
+  )
+  const upcomingInListTotal = upcomingInList.reduce(
+    (sum, item) => sum + item.dividend.amountInBRL,
+    0
+  )
+
   if (isLoadingSummary && !summary) {
     return (
       <div className="bg-background px-4 pt-4 pb-12 sm:px-6">
@@ -210,8 +220,8 @@ export default function DividendsClient() {
             icon={CalendarDays}
             subtitle={
               year === currentYear
-                ? `Média dos ${new Date().getMonth() + 1} primeiros meses`
-                : 'Média dos 12 meses'
+                ? `Recebido de janeiro a ${currentMonthName.toLowerCase()} ÷ ${new Date().getMonth() + 1} meses`
+                : 'Recebido no ano ÷ 12 meses'
             }
           />
         </div>
@@ -234,6 +244,8 @@ export default function DividendsClient() {
             Lançamentos de {year}
             <span className="ml-2 font-normal text-muted-foreground">
               {formatCurrency(summary?.totalYear ?? 0)} recebidos
+              {upcomingInList.length > 0 &&
+                ` · ${formatCurrency(upcomingInListTotal)} a receber (${upcomingInList.length})`}
             </span>
           </h2>
 

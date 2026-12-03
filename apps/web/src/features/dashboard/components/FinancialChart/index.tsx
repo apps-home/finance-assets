@@ -16,6 +16,7 @@ import type { ChartPeriod } from '@/features/dashboard/utils/build-patrimony-ser
 import type { WealthBridge } from '@/features/dashboard/utils/build-wealth-decomposition'
 import { useMediaQuery } from '@/shared/hooks/use-media-query'
 import { formatCurrency } from '@/shared/utils/format-currency'
+import { TREND_CLASSES } from '@/shared/utils/trend-classes'
 
 interface ChartData {
   month: string
@@ -159,7 +160,7 @@ export function FinancialChart({
             className={`rounded-full px-2.5 py-1 font-medium text-xs ${
               isPositiveGrowth
                 ? 'bg-primary/10 text-primary'
-                : 'bg-destructive/10 text-destructive'
+                : TREND_CLASSES.negative.badge
             }`}
           >
             {isPositiveGrowth ? '+' : ''}

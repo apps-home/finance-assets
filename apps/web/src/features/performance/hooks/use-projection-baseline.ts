@@ -11,6 +11,8 @@ export interface ProjectionBaseline {
   currentWealth: number
   /** Rentabilidade histórica ao ano, em %; null com menos de 12 meses */
   historicalReturnPct: number | null
+  /** Meses usados no cálculo da rentabilidade histórica */
+  historicalReturnMonths: number
   /** Média dos aportes registrados nos últimos 12 meses, em R$ */
   averageContribution: number
   /** Proventos líquidos dos últimos 12 meses, em R$ */
@@ -47,10 +49,12 @@ export function useProjectionBaseline(): ProjectionBaseline {
       performance?.periods.find((item) => item.period === key)
     const all = period('all')
     const last12 = period('12m')
-    const historicalReturnPct =
-      (all && annualizeReturn(all.portfolio, all.months)) ??
-      (last12 && annualizeReturn(last12.portfolio, last12.months)) ??
-      null
+    const allReturn = all && annualizeReturn(all.portfolio, all.months)
+    const last12Return =
+      last12 && annualizeReturn(last12.portfolio, last12.months)
+    const historicalReturnPct = allReturn ?? last12Return ?? null
+    const historicalReturnMonths =
+      allReturn != null ? (all?.months ?? 0) : (last12?.months ?? 0)
 
     // Janela de 12 meses que termina no último mês com registro
     const budgets = [...previousBudgets, ...currentBudgets]
@@ -78,6 +82,7 @@ export function useProjectionBaseline(): ProjectionBaseline {
     return {
       currentWealth,
       historicalReturnPct,
+      historicalReturnMonths,
       averageContribution,
       dividends12m,
       isLoading:

@@ -35,3 +35,35 @@ export const TARGET_STATUS_OPTIONS = [
   { value: 'ABOVE_TARGET', label: 'Acima do Alvo' },
   { value: 'NO_TARGET', label: 'Sem Alvo Definido' }
 ]
+
+interface WithTargetPrice {
+  wishlist: {
+    currentClosePrice: number | null
+    targetPrice: number | null
+  }
+}
+
+/**
+ * Ordem padrão da lista: primeiro o que já está no alvo ou abaixo dele, depois
+ * o mais perto de chegar; itens sem alvo ou sem cotação ficam no fim.
+ */
+export function sortByTargetDistance<T extends WithTargetPrice>(
+  items: T[]
+): T[] {
+  const distanceOf = (item: T) =>
+    getTargetPriceInfo(
+      item.wishlist.currentClosePrice,
+      item.wishlist.targetPrice
+    ).distancePercentage
+
+  return [...items].sort((a, b) => {
+    const distanceA = distanceOf(a)
+    const distanceB = distanceOf(b)
+
+    if (distanceA === null && distanceB === null) return 0
+    if (distanceA === null) return 1
+    if (distanceB === null) return -1
+
+    return distanceA - distanceB
+  })
+}

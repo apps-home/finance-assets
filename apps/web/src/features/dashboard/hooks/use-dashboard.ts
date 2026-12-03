@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 
 import { useAssets } from '@/features/assets/hooks/use-assets'
 import { useCategories } from '@/features/categories/hooks/use-category'
+import { useDividendsSummary } from '@/features/dividends/hooks/use-dividends'
 import { getCurrencyQuote } from '@/infrastructure/services/external/get-currency'
 
 import {
@@ -24,6 +25,10 @@ import {
 } from '../utils/build-wealth-decomposition'
 import { calculateDashboardStats } from '../utils/calculate-dashboard-stats'
 import { calculateNetWorthBreakdown } from '../utils/patrimony-items'
+import {
+  findReferenceMonth,
+  withoutPartialMonths
+} from '../utils/reference-month'
 import { useBudgets } from './use-budget'
 import { usePatrimonyItems } from './use-patrimony-items'
 
@@ -40,36 +45,65 @@ export function useDashboard(year: number, period: ChartPeriod = 'year') {
   const { data: categories = [], isLoading: isLoadingCategories } =
     useCategories({ year })
 
-  const isLoading = isLoadingCategories || isLoadingBudgets
+  // Histórico completo: mês de referência, série multi-anual e prévia do mês
+  const { data: allBudgets = [], isLoading: isLoadingAllBudgets } = useBudgets()
+  const { data: allCategories = [] } = useCategories()
+
+  const isLoading =
+    isLoadingCategories || isLoadingBudgets || isLoadingAllBudgets
+
+  // Meses ainda sendo fechados (parte das categorias registrada) ficam fora
+  // dos totais: o patrimônio atual é o do último mês completo
+  const { reference, partialMonths } = useMemo(
+    () => findReferenceMonth(allBudgets),
+    [allBudgets]
+  )
+
+  const closedBudgets = useMemo(
+    () => withoutPartialMonths(budgets, partialMonths),
+    [budgets, partialMonths]
+  )
+
+  const closedAllBudgets = useMemo(
+    () => withoutPartialMonths(allBudgets, partialMonths),
+    [allBudgets, partialMonths]
+  )
 
   const dashboardData = useMemo(
     () => (isLoading ? [] : buildDashboardData(categories, budgets)),
     [categories, budgets, isLoading]
   )
 
-  const stats = useMemo(
-    () => calculateDashboardStats(dashboardData, categories, budgets),
-    [dashboardData, categories, budgets]
+  const closedData = useMemo(
+    () => (isLoading ? [] : buildDashboardData(categories, closedBudgets)),
+    [categories, closedBudgets, isLoading]
   )
 
+  // Proventos do ano pelos lançamentos (mesma fonte da página de Proventos)
+  const { data: dividendsSummary } = useDividendsSummary(year)
+
+  const stats = useMemo(() => {
+    const base = calculateDashboardStats(closedData, categories, budgets)
+
+    return dividendsSummary
+      ? { ...base, totalDividends: dividendsSummary.totalYear }
+      : base
+  }, [closedData, categories, budgets, dividendsSummary])
+
   const categoryChartData = useMemo(
-    () => buildCategoryChartData(dashboardData, categories),
-    [dashboardData, categories]
+    () => buildCategoryChartData(closedData, categories),
+    [closedData, categories]
   )
 
   const typeChartData = useMemo(
-    () => buildTypeChartData(dashboardData, categories),
-    [dashboardData, categories]
+    () => buildTypeChartData(closedData, categories),
+    [closedData, categories]
   )
 
   const currencyChartData = useMemo(
-    () => buildCurrencyChartData(dashboardData, categories),
-    [dashboardData, categories]
+    () => buildCurrencyChartData(closedData, categories),
+    [closedData, categories]
   )
-
-  // Histórico completo: série multi-anual e base da prévia do mês corrente
-  const { data: allBudgets = [] } = useBudgets()
-  const { data: allCategories = [] } = useCategories()
   const { data: activeAssets = [] } = useAssets({ status: 'ACTIVE' })
 
   const foreignCurrencies = useMemo(
@@ -109,22 +143,22 @@ export function useDashboard(year: number, period: ChartPeriod = 'year') {
   const decomposedRows = useMemo(() => {
     const rows =
       period === 'year'
-        ? buildMainChartData(dashboardData, year)
-        : buildMultiYearChartData(allBudgets, period)
+        ? buildMainChartData(closedData, year)
+        : buildMultiYearChartData(closedAllBudgets, period)
 
-    return withWealthDecomposition(rows, allBudgets)
-  }, [period, dashboardData, year, allBudgets])
+    return withWealthDecomposition(rows, closedAllBudgets)
+  }, [period, closedData, year, closedAllBudgets])
 
   const mainChartData = useMemo(() => {
     const estimate = calculateCurrentMonthEstimate({
       categories: allCategories,
-      budgets: allBudgets,
+      budgets: closedAllBudgets,
       assets: activeAssets,
       rates
     })
 
     return withCurrentMonthEstimate(decomposedRows, estimate)
-  }, [decomposedRows, allBudgets, allCategories, activeAssets, rates])
+  }, [decomposedRows, closedAllBudgets, allCategories, activeAssets, rates])
 
   const wealthBridge = useMemo(
     () => buildWealthBridge(decomposedRows),
@@ -144,6 +178,8 @@ export function useDashboard(year: number, period: ChartPeriod = 'year') {
     isLoading,
     categories,
     dashboardData,
+    reference,
+    partialMonths,
     stats,
     categoryChartData,
     typeChartData,

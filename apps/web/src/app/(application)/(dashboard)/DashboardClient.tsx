@@ -8,15 +8,16 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@lib/ui/components/dropdown-menu'
+import { Skeleton } from '@lib/ui/components/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@lib/ui/components/tabs'
 import { cn } from '@lib/ui/lib/utils'
 import {
   ArrowUpRightFromSquare,
   CalendarCheck,
+  CalendarClock,
   ChevronDown,
   Coins,
   Landmark,
-  Loader2,
   Sparkles,
   TrendingUp,
   Wallet
@@ -37,6 +38,7 @@ import { StatCard } from '@/features/dashboard/components/StatCard'
 import { useSaveBudget } from '@/features/dashboard/hooks/use-budget'
 import { useDashboard } from '@/features/dashboard/hooks/use-dashboard'
 import type { ChartPeriod } from '@/features/dashboard/utils/build-patrimony-series'
+import { MONTH_NAMES } from '@/shared/utils/month-names'
 
 export default function DashboardPageClient() {
   const [selectedYear, setSelectedYear] = useState(
@@ -64,6 +66,8 @@ export default function DashboardPageClient() {
     isLoading,
     categories,
     dashboardData,
+    reference,
+    partialMonths,
     stats,
     categoryChartData,
     typeChartData,
@@ -80,12 +84,20 @@ export default function DashboardPageClient() {
   const { mutateAsync: saveBudget } = useSaveBudget()
 
   if (isLoading) {
-    return (
-      <div className="flex h-svh items-center justify-center">
-        <Loader2 className="size-8 animate-spin text-primary" />
-      </div>
-    )
+    return <DashboardSkeleton />
   }
+
+  const year = parseInt(selectedYear, 10)
+  const latestPartial = partialMonths[partialMonths.length - 1]
+  const partialMonthsOfYear = partialMonths
+    .filter((partial) => partial.year === year)
+    .map((partial) => partial.month)
+  const referenceSubtitle = stats.referenceMonth
+    ? `Fechamento de ${stats.referenceMonth.toLowerCase()}`
+    : ''
+  const referenceLabel = reference
+    ? `${MONTH_NAMES[reference.month - 1]}${reference.year === year ? '' : ` de ${reference.year}`}`
+    : ''
 
   return (
     <div className="bg-background px-4 pt-4 pb-12 sm:px-6">
@@ -150,6 +162,36 @@ export default function DashboardPageClient() {
           </div>
         </div>
 
+        {latestPartial && latestPartial.year === year && (
+          <div
+            role="status"
+            className="flex flex-col gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex items-start gap-2.5">
+              <CalendarClock className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              <p className="text-foreground">
+                <strong>
+                  {MONTH_NAMES[latestPartial.month - 1]} está parcial
+                </strong>
+                : {latestPartial.recorded} de {latestPartial.expected}{' '}
+                categorias registradas. Os totais e gráficos usam{' '}
+                {referenceLabel}, o último mês completo.
+              </p>
+            </div>
+            {categories.length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setClosingOpen(true)}
+                className="h-8 shrink-0 gap-2 text-xs"
+              >
+                <CalendarCheck className="size-3.5 text-primary" />
+                Fechar mês
+              </Button>
+            )}
+          </div>
+        )}
+
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
             title={
@@ -160,7 +202,7 @@ export default function DashboardPageClient() {
             subtitle={
               isNetWorthScope && netWorthBreakdown.grossAssets > 0
                 ? `${netWorthBreakdown.liquidSharePct.toFixed(0)}% líquido · ${netWorthBreakdown.immobilizedSharePct.toFixed(0)}% imobilizado`
-                : stats.referenceMonth
+                : referenceSubtitle
             }
             value={isNetWorthScope ? netWorthBreakdown.netWorth : stats.total}
             icon={Wallet}
@@ -169,19 +211,19 @@ export default function DashboardPageClient() {
           />
           <StatCard
             title="Total em Renda Fixa"
-            subtitle={stats.referenceMonth}
+            subtitle={referenceSubtitle}
             value={stats.totalBonds}
             icon={Landmark}
           />
           <StatCard
             title="Total em Renda Variável"
-            subtitle={stats.referenceMonth}
+            subtitle={referenceSubtitle}
             value={stats.totalStocks}
             icon={TrendingUp}
           />
           <StatCard
             title="Dividendos Recebidos"
-            subtitle={selectedYear}
+            subtitle={`${selectedYear} · lançamentos de proventos`}
             value={stats.totalDividends}
             icon={Coins}
           />
@@ -288,7 +330,8 @@ export default function DashboardPageClient() {
             <FinancialTable
               data={dashboardData}
               categories={categories}
-              year={parseInt(selectedYear, 10)}
+              year={year}
+              partialMonths={partialMonthsOfYear}
               onSaveCell={async (dto) => {
                 await saveBudget(dto)
               }}
@@ -351,6 +394,38 @@ export default function DashboardPageClient() {
             }))
           }}
         />
+      </div>
+    </div>
+  )
+}
+
+function DashboardSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label="Carregando o painel"
+      className="bg-background px-4 pt-4 pb-12 sm:px-6"
+    >
+      <div className="mx-auto max-w-screen-2xl space-y-6 sm:space-y-8">
+        <div className="flex items-center gap-3 sm:gap-4">
+          <Skeleton className="size-11 rounded-xl sm:size-14" />
+          <div className="space-y-2">
+            <Skeleton className="h-7 w-56" />
+            <Skeleton className="h-4 w-36" />
+          </div>
+        </div>
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          {['total', 'fixed', 'variable', 'dividends'].map((key) => (
+            <Skeleton key={key} className="h-28 rounded-xl" />
+          ))}
+        </div>
+        <Skeleton className="h-40 rounded-xl" />
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <Skeleton className="h-80 rounded-xl" />
+          <Skeleton className="h-80 rounded-xl" />
+        </div>
+        <Skeleton className="h-96 rounded-xl" />
       </div>
     </div>
   )

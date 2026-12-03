@@ -19,6 +19,10 @@ import {
 
 import { useProjectionBaseline } from '@/features/performance/hooks/use-projection-baseline'
 import {
+  parseReturnInput,
+  useProjectionReturn
+} from '@/features/performance/hooks/use-projection-return'
+import {
   formatDuration,
   monthsToReach,
   type ProjectionInput,
@@ -82,7 +86,8 @@ export function WealthProjection() {
   const [contributionInput, setContributionInput] = useState<string | null>(
     null
   )
-  const [returnInput, setReturnInput] = useState<string | null>(null)
+  // Taxa fixada pelo usuário: salva no navegador e usada também nos Marcos
+  const [returnInput, setReturnInput] = useProjectionReturn()
   const [goals, setGoals] = useState<StoredGoals>({
     wealthGoal: '',
     incomeGoal: ''
@@ -108,10 +113,7 @@ export function WealthProjection() {
       contributionInput !== null
         ? parseValue(contributionInput)
         : Math.max(baseline.averageContribution, 0),
-    annualReturnPct:
-      returnInput !== null && returnInput.trim() !== ''
-        ? Number(returnInput.replace(',', '.')) || 0
-        : defaultReturn
+    annualReturnPct: parseReturnInput(returnInput) ?? defaultReturn
   }
 
   const wealthGoal = parseValue(goals.wealthGoal)
@@ -217,7 +219,7 @@ export function WealthProjection() {
               : {
                   text:
                     baseline.historicalReturnPct != null
-                      ? 'Rentabilidade histórica da sua carteira'
+                      ? `Histórico da carteira (${baseline.historicalReturnMonths} meses). Altere para fixar a sua taxa`
                       : 'Menos de 12 meses de histórico: valor padrão'
                 }
           }

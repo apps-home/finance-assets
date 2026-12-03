@@ -13,6 +13,7 @@ import { Building2, Pencil, Plus, Scale, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 
 import { formatCurrency } from '@/shared/utils/format-currency'
+import { TREND_CLASSES } from '@/shared/utils/trend-classes'
 
 import type { PatrimonyItem, PatrimonySummary } from '../../api/types'
 import { useDeletePatrimonyItem } from '../../hooks/use-patrimony-items'
@@ -132,7 +133,9 @@ export function PatrimonyItemsSection({
                   : formatCurrency(0)
               }
               valueClassName={
-                breakdown.liabilities > 0 ? 'text-destructive' : undefined
+                breakdown.liabilities > 0
+                  ? TREND_CLASSES.negative.text
+                  : undefined
               }
               hint="Saldo devedor ativo"
             />
@@ -262,7 +265,9 @@ export function PatrimonyItemsSection({
                   <span
                     className={cn(
                       'font-bold text-sm tabular-nums',
-                      item.isLiability ? 'text-destructive' : 'text-foreground'
+                      item.isLiability
+                        ? TREND_CLASSES.negative.text
+                        : 'text-foreground'
                     )}
                   >
                     {item.isLiability ? '- ' : ''}

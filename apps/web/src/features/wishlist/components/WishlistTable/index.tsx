@@ -297,7 +297,7 @@ export function WishlistTable({
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="size-7 text-destructive hover:text-destructive/80"
+                            className="size-7 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                             onClick={() => onDelete(item)}
                           >
                             <Trash2 className="size-3.5" />
