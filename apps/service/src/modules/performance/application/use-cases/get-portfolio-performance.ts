@@ -2,14 +2,18 @@ import { Injectable } from '@nestjs/common'
 
 import { BenchmarkType } from '@/core/http/external/benchmark/benchmark-data.gateway'
 import { Either, right } from '@/core/utils/Either'
-import { type MonthRef, monthIndex } from '@/core/utils/month'
-import { CategoryType } from '@/modules/assets/categories/domain/category.entity'
+import { addMonths, type MonthRef, monthIndex } from '@/core/utils/month'
+import {
+  type Category,
+  CategoryType
+} from '@/modules/assets/categories/domain/category.entity'
 import { CategoryRepository } from '@/modules/assets/categories/domain/category.repository'
 import { Budget } from '@/modules/budgets/domain/budget.entity'
 import { BudgetRepository } from '@/modules/budgets/domain/budget.repository'
 
 import { BenchmarkReturnRepository } from '../../domain/benchmark-return.repository'
 import { CATEGORY_BENCHMARK } from '../../domain/category-benchmark'
+import { fillEstimatedContributions } from '../../domain/estimated-contribution'
 import {
   type BenchmarkedPeriod,
   buildPerformance,
@@ -48,19 +52,33 @@ export interface PortfolioPerformance extends PerformanceResult {
 
 type GetPortfolioPerformanceResponse = Either<Error, PortfolioPerformance>
 
-function toReturns(budgets: Budget[]): MonthlyReturn[] {
+function toReturns(
+  budgets: Budget[],
+  estimableCategoryIds: Set<string>,
+  cdiByMonth: Map<number, number>
+): MonthlyReturn[] {
   // Valores já estão em R$ (amount é convertido na gravação). Aporte e
-  // proventos são informados em R$ pelo usuário.
+  // proventos são informados em R$ pelo usuário; na renda fixa em R$, o aporte
+  // não informado é estimado pelo CDI do mês.
   return buildPortfolioReturns(
-    budgets.map((budget) => ({
-      categoryId: budget.categoryId,
-      year: budget.year,
-      month: budget.month,
-      amount: budget.amount,
-      contribution: budget.contributionAmount ?? 0,
-      dividends: budget.dividendAmount ?? 0
-    }))
+    fillEstimatedContributions(
+      budgets.map((budget) => ({
+        categoryId: budget.categoryId,
+        year: budget.year,
+        month: budget.month,
+        amount: budget.amount,
+        contribution: budget.contributionAmount ?? null,
+        dividends: budget.dividendAmount ?? 0,
+        estimable: estimableCategoryIds.has(budget.categoryId)
+      })),
+      cdiByMonth
+    )
   )
+}
+
+/** Renda fixa em R$: o saldo sem aporte informado é suposto render o CDI */
+function acceptsEstimatedContribution(category: Category): boolean {
+  return category.type === CategoryType.FIXED && category.currency === 'BRL'
 }
 
 @Injectable()
@@ -93,44 +111,28 @@ export class GetPortfolioPerformanceUseCase {
       (!from || monthIndex(item) >= monthIndex(from)) &&
       (!to || monthIndex(item) <= monthIndex(to))
 
-    const portfolioReturns = toReturns(budgets).filter(inRange)
+    const latestOf = <T extends MonthRef>(months: T[]): T =>
+      months.reduce((a, b) => (monthIndex(a) >= monthIndex(b) ? a : b))
+    const earliestOf = <T extends MonthRef>(months: T[]): T =>
+      months.reduce((a, b) => (monthIndex(a) <= monthIndex(b) ? a : b))
 
-    // Cada categoria sozinha: um mês descartado na carteira consolidada (falta
-    // registro de outra categoria) continua valendo para a própria categoria
-    const categoryReturns = categories.flatMap((category) => {
-      const own = budgets.filter((budget) => budget.categoryId === category.id)
-      const returns = toReturns(own).filter(inRange)
-
-      if (returns.length === 0) {
-        return []
-      }
-
-      const latest = own.reduce((a, b) =>
-        monthIndex(a) >= monthIndex(b) ? a : b
-      )
-
-      return [{ category, returns, latestAmount: latest.amount }]
-    })
-
-    const allMonths = [
-      ...portfolioReturns,
-      ...categoryReturns.flatMap((item) => item.returns)
-    ]
-
-    if (allMonths.length === 0) {
-      return right({
-        ...buildPerformance([], emptyBenchmarks()),
-        byCategory: []
-      })
+    if (budgets.length === 0) {
+      return right(emptyPerformance())
     }
 
-    const first = allMonths.reduce((a, b) =>
-      monthIndex(a) <= monthIndex(b) ? a : b
-    )
-    const last = allMonths.reduce((a, b) =>
-      monthIndex(a) >= monthIndex(b) ? a : b
-    )
+    // O primeiro retorno possível é o mês seguinte ao primeiro registro
+    const firstRecord = addMonths(earliestOf(budgets), 1)
+    const first =
+      from && monthIndex(from) > monthIndex(firstRecord) ? from : firstRecord
+    const latestRecord = latestOf(budgets)
+    const lastCandidate =
+      to && monthIndex(to) < monthIndex(latestRecord) ? to : latestRecord
 
+    if (monthIndex(first) > monthIndex(lastCandidate)) {
+      return right(emptyPerformance())
+    }
+
+    // Os benchmarks vêm antes dos retornos: o CDI estima o aporte da renda fixa
     await this.syncBenchmarks.ensureCovered({
       year: first.year,
       month: first.month
@@ -138,7 +140,7 @@ export class GetPortfolioPerformanceUseCase {
 
     const stored = await this.benchmarkRepository.list({
       from: first,
-      to: last
+      to: lastCandidate
     })
 
     const byBenchmark = (benchmark: BenchmarkType): MonthlyReturn[] =>
@@ -150,7 +152,59 @@ export class GetPortfolioPerformanceUseCase {
           value: item.returnPct
         }))
 
+    const cdiByMonth = new Map(
+      byBenchmark(BenchmarkType.CDI).map((item) => [
+        monthIndex(item),
+        item.value
+      ])
+    )
+    const estimableCategoryIds = new Set(
+      categories.filter(acceptsEstimatedContribution).map((c) => c.id)
+    )
+    const returnsOf = (items: Budget[]) =>
+      toReturns(items, estimableCategoryIds, cdiByMonth).filter(inRange)
+
+    const portfolioReturns = returnsOf(budgets)
+
+    // Cada categoria sozinha: um mês descartado na carteira consolidada (falta
+    // registro de outra categoria) continua valendo para a própria categoria
+    const categoryReturns = categories.flatMap((category) => {
+      const own = budgets.filter((budget) => budget.categoryId === category.id)
+      const returns = returnsOf(own)
+
+      return returns.length === 0 ? [] : [{ category, own, returns }]
+    })
+
+    const allMonths = [
+      ...portfolioReturns,
+      ...categoryReturns.flatMap((item) => item.returns)
+    ]
+
+    if (allMonths.length === 0) {
+      return right(emptyPerformance())
+    }
+
+    // A tabela por categoria termina no mesmo mês da carteira consolidada:
+    // um mês fechado só em parte das categorias ainda não entra em nenhuma
+    const last =
+      portfolioReturns.length > 0
+        ? latestOf(portfolioReturns)
+        : latestOf(allMonths)
+    const upToLast = (item: MonthRef) => monthIndex(item) <= monthIndex(last)
+
     const byCategory = categoryReturns
+      .flatMap(({ category, own, returns }) => {
+        const windowed = returns.filter(upToLast)
+
+        if (windowed.length === 0) {
+          return []
+        }
+
+        // Saldo no fim da janela, não de um mês posterior ainda incompleto
+        const latest = latestOf(own.filter(upToLast))
+
+        return [{ category, returns: windowed, latestAmount: latest.amount }]
+      })
       .map(({ category, returns, latestAmount }) => {
         const benchmark = CATEGORY_BENCHMARK[category.type]
 
@@ -180,6 +234,9 @@ export class GetPortfolioPerformanceUseCase {
   }
 }
 
-function emptyBenchmarks() {
-  return { cdi: [], ibov: [], sp500: [] }
+function emptyPerformance(): PortfolioPerformance {
+  return {
+    ...buildPerformance([], { cdi: [], ibov: [], sp500: [] }),
+    byCategory: []
+  }
 }

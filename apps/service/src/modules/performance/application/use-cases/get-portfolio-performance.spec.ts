@@ -54,7 +54,12 @@ describe('GetPortfolioPerformanceUseCase', () => {
     )
 
     categoryRepository.items.push(
-      makeCategory({ id: 'cat-1', userId: 'user-1', years: [2026] }),
+      makeCategory({
+        id: 'cat-1',
+        userId: 'user-1',
+        type: CategoryType.VARIABLE_BR,
+        years: [2026]
+      }),
       makeCategory({ id: 'cat-2', userId: 'user-2', years: [2026] })
     )
   })
@@ -161,6 +166,80 @@ describe('GetPortfolioPerformanceUseCase', () => {
     })
   })
 
+  describe('estimated contribution', () => {
+    beforeEach(async () => {
+      categoryRepository.items.push(
+        makeCategory({
+          id: 'cat-fixed',
+          userId: 'user-1',
+          type: CategoryType.FIXED,
+          years: [2026]
+        }),
+        makeCategory({
+          id: 'cat-usd',
+          userId: 'user-1',
+          type: CategoryType.FIXED,
+          currency: 'USD',
+          years: [2026]
+        })
+      )
+      await benchmarkRepository.upsertMany([
+        { benchmark: BenchmarkType.CDI, year: 2026, month: 2, returnPct: 1 }
+      ])
+    })
+
+    function seriesOf(result: { value: unknown }) {
+      return (result.value as { series: Array<{ portfolio: number }> }).series
+    }
+
+    it('should make fixed income without contribution follow the CDI', async () => {
+      // 1000 -> 1510 sem aporte informado: rende 1% e o resto é aporte
+      addBudget('user-1', 'cat-fixed', 1, 1000)
+      addBudget('user-1', 'cat-fixed', 2, 1510)
+
+      expect(
+        seriesOf(await useCase.execute('user-1'))[1].portfolio
+      ).toBeCloseTo(1)
+    })
+
+    it('should treat a zeroed fixed income as a withdrawal', async () => {
+      addBudget('user-1', 'cat-fixed', 1, 1000)
+      addBudget('user-1', 'cat-fixed', 2, 0)
+
+      expect(
+        seriesOf(await useCase.execute('user-1'))[1].portfolio
+      ).toBeCloseTo(1)
+    })
+
+    it('should keep the informed contribution', async () => {
+      // 1000 -> 1600 com 500 de aporte: ganho de 100 sobre 1250 = 8%
+      addBudget('user-1', 'cat-fixed', 1, 1000)
+      addBudget('user-1', 'cat-fixed', 2, 1600, { contributionAmount: 500 })
+
+      expect(
+        seriesOf(await useCase.execute('user-1'))[1].portfolio
+      ).toBeCloseTo(8)
+    })
+
+    it('should not estimate fixed income in another currency', async () => {
+      addBudget('user-1', 'cat-usd', 1, 1000)
+      addBudget('user-1', 'cat-usd', 2, 1100)
+
+      expect(
+        seriesOf(await useCase.execute('user-1'))[1].portfolio
+      ).toBeCloseTo(10)
+    })
+
+    it('should not estimate variable income', async () => {
+      addBudget('user-1', 'cat-1', 1, 1000)
+      addBudget('user-1', 'cat-1', 2, 1100)
+
+      expect(
+        seriesOf(await useCase.execute('user-1'))[1].portfolio
+      ).toBeCloseTo(10)
+    })
+  })
+
   describe('scope', () => {
     beforeEach(() => {
       categoryRepository.items.push(
@@ -255,20 +334,23 @@ describe('GetPortfolioPerformanceUseCase', () => {
         const all = (row: ByCategory[number]) =>
           row.periods.find((p) => p.period === 'all')
 
-        // Maior saldo primeiro: ações (1100) e depois renda fixa (1010)
+        // Maior saldo primeiro: ações (1100) e depois renda fixa (1010). A
+        // renda fixa sem aporte informado rende o CDI (o resto é aporte)
         expect(rows.map((row) => [row.categoryId, row.benchmark])).toEqual([
           ['cat-stocks', BenchmarkType.IBOV],
           ['cat-fixed', BenchmarkType.CDI]
         ])
         expect(all(rows[0])?.portfolio).toBeCloseTo(10)
         expect(all(rows[0])?.alpha).toBeCloseTo(6)
-        expect(all(rows[1])?.portfolio).toBeCloseTo(1)
-        expect(all(rows[1])?.alpha).toBeCloseTo(-0.5)
+        expect(all(rows[1])?.portfolio).toBeCloseTo(1.5)
+        expect(all(rows[1])?.alpha).toBeCloseTo(0)
       })
 
       it('should keep a month that the consolidated portfolio discarded', async () => {
         // Março só tem ações: a carteira descarta o mês, a categoria não
         addBudget('user-1', 'cat-stocks', 3, 1210)
+        addBudget('user-1', 'cat-stocks', 4, 1331)
+        addBudget('user-1', 'cat-fixed', 4, 1030)
 
         const result = await useCase.execute('user-1')
         const stocks = byCategoryOf(result).find(
@@ -279,14 +361,34 @@ describe('GetPortfolioPerformanceUseCase', () => {
           (result.value as { series: Array<{ month: number }> }).series.map(
             (point) => point.month
           )
-        ).toEqual([1, 2])
+        ).toEqual([1, 2, 4])
         expect(stocks?.periods.find((p) => p.period === 'all')).toMatchObject({
-          months: 2,
+          months: 3,
           benchmark: null
         })
         expect(
           stocks?.periods.find((p) => p.period === 'all')?.portfolio
-        ).toBeCloseTo(21)
+        ).toBeCloseTo(33.1)
+      })
+
+      it('should end every category on the last month of the portfolio', async () => {
+        // Março fechado só em ações: fica fora da tabela até fechar o resto
+        addBudget('user-1', 'cat-stocks', 3, 1210)
+
+        const rows = (
+          (await useCase.execute('user-1')).value as {
+            byCategory: Array<ByCategory[number] & { latestAmount: number }>
+          }
+        ).byCategory
+        const stocks = rows.find((row) => row.categoryId === 'cat-stocks')
+
+        expect(stocks?.latestAmount).toBe(1100)
+        expect(stocks?.periods.find((p) => p.period === 'all')).toMatchObject({
+          months: 1
+        })
+        expect(
+          stocks?.periods.find((p) => p.period === 'all')?.portfolio
+        ).toBeCloseTo(10)
       })
 
       it('should list only the categories of the scope', async () => {

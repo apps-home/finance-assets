@@ -126,10 +126,14 @@ export default function PerformanceClient() {
               Retorno mensal pelo método de Modified Dietz: aportes entram na
               metade do mês e proventos somam ao ganho. Para um resultado fiel,
               informe o aporte líquido de cada mês na tabela da página inicial.
-              Os benchmarks incluem dividendos reinvestidos (Ibovespa, IFIX pelo
-              ETF XFIX11 e S&P 500 Total Return). Na carteira consolidada, meses
-              sem registro de todas as categorias são ignorados; na tabela por
-              categoria, cada uma usa os próprios registros.
+              Na renda fixa em reais, o mês sem aporte informado supõe que o
+              saldo rendeu o CDI: o que passar disso conta como aporte e o que
+              faltar, como resgate. Os benchmarks incluem dividendos
+              reinvestidos (Ibovespa, IFIX pelo ETF XFIX11 e S&P 500 Total
+              Return). Na carteira consolidada, meses sem registro de todas as
+              categorias são ignorados (categoria zerada não precisa de
+              registro); na tabela por categoria, cada uma usa os próprios
+              registros, até o último mês da carteira.
             </p>
 
             <WealthProjection />

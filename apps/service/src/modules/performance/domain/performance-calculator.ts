@@ -62,10 +62,11 @@ interface MonthSnapshot {
 /**
  * Retornos mensais da carteira consolidada (todas as categorias).
  *
- * Só calcula pares de meses consecutivos. Se uma categoria que existia no mês
+ * Só calcula pares de meses consecutivos. Se uma categoria com saldo no mês
  * anterior não tem registro no mês, o par é descartado (dado incompleto, o
- * saldo cairia sem que houvesse prejuízo). Categoria que aparece pela primeira
- * vez entra inteira como aporte do mês.
+ * saldo cairia sem que houvesse prejuízo); categoria zerada não exige registro.
+ * Categoria que aparece pela primeira vez (ou volta a ter saldo depois de
+ * zerada) entra inteira como aporte do mês.
  */
 export function buildPortfolioReturns(
   records: PortfolioRecord[]
@@ -99,20 +100,23 @@ export function buildPortfolioReturns(
       continue
     }
 
-    const hasAllPreviousCategories = [...previous.categories.keys()].every(
-      (id) => current.categories.has(id)
+    // Categoria zerada no mês anterior está encerrada: não precisa de registro
+    // no mês e, se voltar a ter saldo, entra como categoria nova
+    const hasAllOpenCategories = [...previous.categories].every(
+      ([id, category]) => category.amount === 0 || current.categories.has(id)
     )
 
-    if (!hasAllPreviousCategories) {
+    if (!hasAllOpenCategories) {
       continue
     }
 
     let contribution = 0
 
     for (const [id, category] of current.categories) {
-      contribution += previous.categories.has(id)
-        ? category.contribution
-        : category.amount
+      const previousAmount = previous.categories.get(id)?.amount ?? 0
+
+      contribution +=
+        previousAmount === 0 ? category.amount : category.contribution
     }
 
     const value = calcModifiedDietz({

@@ -115,6 +115,28 @@ describe('buildPortfolioReturns', () => {
     ).toEqual([])
   })
 
+  it('não exige registro de categoria zerada no mês anterior', () => {
+    const returns = buildPortfolioReturns([
+      record('a', 2025, 1, 1000),
+      record('b', 2025, 1, 0),
+      record('a', 2025, 2, 1010)
+    ])
+
+    expect(returns).toHaveLength(1)
+    expect(returns[0].value).toBeCloseTo(1)
+  })
+
+  it('trata categoria que volta a ter saldo como aporte inteiro', () => {
+    const returns = buildPortfolioReturns([
+      record('a', 2025, 1, 1000),
+      record('b', 2025, 1, 0),
+      record('a', 2025, 2, 1000),
+      record('b', 2025, 2, 500)
+    ])
+
+    expect(returns[0].value).toBeCloseTo(0)
+  })
+
   it('trata categoria nova como aporte inteiro do mês', () => {
     const returns = buildPortfolioReturns([
       record('a', 2025, 1, 1000),
