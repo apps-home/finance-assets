@@ -19,7 +19,7 @@ describe('NovuInboxService', () => {
     ).toEqual({ enabled: false })
   })
 
-  it('should sign the subscriber id with the secret key', () => {
+  it('should sign the prefixed subscriber id with the secret key', () => {
     const session = makeService({
       NOVU_SECRET_KEY: 'secret',
       NOVU_APPLICATION_IDENTIFIER: 'app',
@@ -29,9 +29,9 @@ describe('NovuInboxService', () => {
     expect(session).toEqual({
       enabled: true,
       applicationIdentifier: 'app',
-      subscriberId: 'user-1',
+      subscriberId: 'finance-assets:user-1',
       subscriberHash: createHmac('sha256', 'secret')
-        .update('user-1')
+        .update('finance-assets:user-1')
         .digest('hex'),
       apiUrl: 'https://eu.api.novu.co',
       socketUrl: null

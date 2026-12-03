@@ -17,7 +17,7 @@ const request = {
 }
 
 describe('NovuNotifier', () => {
-  it('should trigger the workflow for the subscriber', async () => {
+  it('should trigger the workflow for the prefixed subscriber', async () => {
     const trigger = vi.fn(async () => ({
       result: { acknowledged: true, status: 'processed' }
     }))
@@ -27,7 +27,7 @@ describe('NovuNotifier', () => {
     expect(result).toBe('sent')
     expect(trigger).toHaveBeenCalledWith({
       workflowId: 'price-alert',
-      to: { subscriberId: 'user-1' },
+      to: { subscriberId: 'finance-assets:user-1' },
       payload: { ticker: 'WEGE3' },
       transactionId: 'price-alert-1-1'
     })
