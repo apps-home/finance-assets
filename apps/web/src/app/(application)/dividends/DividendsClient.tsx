@@ -2,6 +2,7 @@
 
 import { Button } from '@lib/ui/components/button'
 import { ConfirmDeleteDialog } from '@lib/ui/components/ConfirmDeleteDialog'
+import { FilterSelect } from '@lib/ui/components/FilterSelect'
 import { Skeleton } from '@lib/ui/components/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@lib/ui/components/tabs'
 import {
@@ -43,6 +44,7 @@ export default function DividendsClient() {
   const currentYear = new Date().getFullYear()
 
   const [selectedYear, setSelectedYear] = useState(String(currentYear))
+  const [selectedMonth, setSelectedMonth] = useState('ALL')
   const [formOpen, setFormOpen] = useState(false)
   const [backfillOpen, setBackfillOpen] = useState(false)
   const [editingDividend, setEditingDividend] =
@@ -111,14 +113,48 @@ export default function DividendsClient() {
 
   const currentMonthName = MONTH_NAMES[new Date().getMonth()]
 
+  // Mês do pagamento (1–12), lido da data sem passar pelo fuso do navegador
+  const paymentMonth = (item: DividendWithAsset) =>
+    Number(item.dividend.paymentDate.slice(5, 7))
+
+  const monthCounts = new Map<number, number>()
+  for (const item of dividends) {
+    const month = paymentMonth(item)
+    monthCounts.set(month, (monthCounts.get(month) ?? 0) + 1)
+  }
+
+  const monthOptions = [
+    { value: 'ALL', label: 'Todos os meses' },
+    ...[...monthCounts.keys()]
+      .sort((a, b) => b - a)
+      .map((month) => ({
+        value: String(month),
+        label: `${MONTH_NAMES[month - 1]} (${monthCounts.get(month)})`
+      }))
+  ]
+
+  // Mês sem lançamentos (ex.: depois de excluir o último) volta para todos
+  const monthFilter =
+    selectedMonth !== 'ALL' && monthCounts.has(Number(selectedMonth))
+      ? Number(selectedMonth)
+      : null
+
+  const listedDividends =
+    monthFilter === null
+      ? dividends
+      : dividends.filter((item) => paymentMonth(item) === monthFilter)
+
   // A lista traz também os pagamentos futuros do ano (data com já passou)
   const todayKey = new Date().toISOString().slice(0, 10)
-  const upcomingInList = dividends.filter(
-    (item) => item.dividend.paymentDate.slice(0, 10) > todayKey
-  )
-  const upcomingInListTotal = upcomingInList.reduce(
-    (sum, item) => sum + item.dividend.amountInBRL,
-    0
+  const isUpcoming = (item: DividendWithAsset) =>
+    item.dividend.paymentDate.slice(0, 10) > todayKey
+  const sumInBRL = (items: DividendWithAsset[]) =>
+    items.reduce((sum, item) => sum + item.dividend.amountInBRL, 0)
+
+  const upcomingInList = listedDividends.filter(isUpcoming)
+  const upcomingInListTotal = sumInBRL(upcomingInList)
+  const receivedInListTotal = sumInBRL(
+    listedDividends.filter((item) => !isUpcoming(item))
   )
 
   if (isLoadingSummary && !summary) {
@@ -167,7 +203,13 @@ export default function DividendsClient() {
 
           <div className="flex min-w-0 flex-wrap items-center gap-4 self-start md:self-auto">
             <div className="min-w-0">
-              <Tabs value={selectedYear} onValueChange={setSelectedYear}>
+              <Tabs
+                value={selectedYear}
+                onValueChange={(value) => {
+                  setSelectedYear(value)
+                  setSelectedMonth('ALL')
+                }}
+              >
                 <TabsList variant="line" className="gap-5">
                   {years.map((item) => (
                     <TabsTrigger
@@ -240,14 +282,27 @@ export default function DividendsClient() {
         )}
 
         <div className="space-y-3">
-          <h2 className="font-semibold text-sm">
-            Lançamentos de {year}
-            <span className="ml-2 font-normal text-muted-foreground">
-              {formatCurrency(summary?.totalYear ?? 0)} recebidos
-              {upcomingInList.length > 0 &&
-                ` · ${formatCurrency(upcomingInListTotal)} a receber (${upcomingInList.length})`}
-            </span>
-          </h2>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <h2 className="font-semibold text-sm">
+              Lançamentos de{' '}
+              {monthFilter === null
+                ? year
+                : `${MONTH_NAMES[monthFilter - 1].toLowerCase()} de ${year}`}
+              <span className="ml-2 font-normal text-muted-foreground">
+                {formatCurrency(receivedInListTotal)} recebidos
+                {upcomingInList.length > 0 &&
+                  ` · ${formatCurrency(upcomingInListTotal)} a receber (${upcomingInList.length})`}
+              </span>
+            </h2>
+            {dividends.length > 0 && (
+              <FilterSelect
+                value={monthFilter === null ? 'ALL' : String(monthFilter)}
+                onChange={setSelectedMonth}
+                options={monthOptions}
+                className="sm:w-48"
+              />
+            )}
+          </div>
 
           {isLoadingDividends && dividends.length === 0 ? (
             <Skeleton className="h-48 w-full rounded-xl" />
@@ -264,7 +319,7 @@ export default function DividendsClient() {
             </div>
           ) : (
             <DividendTable
-              items={dividends}
+              items={listedDividends}
               onEdit={handleEdit}
               onDelete={setDeletingDividend}
             />
