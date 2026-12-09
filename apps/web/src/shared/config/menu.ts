@@ -5,6 +5,7 @@ import {
   FlaskConical,
   Home,
   type LucideIcon,
+  ScanSearch,
   Star,
   Tags,
   Wallet
@@ -52,7 +53,8 @@ export const headerMenu: MenuEntry[] = [
     icon: Star,
     items: [
       { title: 'Proventos', path: '/dividends', icon: BadgeDollarSign },
-      { title: 'Lista de Desejos', path: '/wishlist', icon: Star }
+      { title: 'Lista de Desejos', path: '/wishlist', icon: Star },
+      { title: 'Análise de Ações', path: '/analysis', icon: ScanSearch }
     ]
   },
   ...devMenu

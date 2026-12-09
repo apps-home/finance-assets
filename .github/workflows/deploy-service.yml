@@ -12,7 +12,7 @@
 #      gh secret set SUBMODULES_TOKEN --repo apps-home/my-car-tracker
 #
 # 2. Este repositório precisa ser PÚBLICO. A org `apps-home` está no plano Free, que não entrega
-#    secrets e variáveis da organização (GHCR_PASSWORD, ORACLE_*, chaves de API, NOVU_*, REDIS_*...)
+#    secrets e variáveis da organização (GHCR_PASSWORD, ORACLE_*, chaves de API, NOVU_*, HERMES_*, REDIS_*...)
 #    a repositórios privados. Sintoma: "Login no GitHub Container Registry" falha com
 #    "Password required". As libs podem continuar privadas.
 
@@ -129,6 +129,10 @@ jobs:
               -e NOVU_APPLICATION_IDENTIFIER="${{ vars.NOVU_APPLICATION_IDENTIFIER }}" \
               -e NOVU_API_URL="${{ vars.NOVU_API_URL }}" \
               -e NOVU_SOCKET_URL="${{ vars.NOVU_SOCKET_URL }}" \
+              -e HERMES_API_URL="${{ vars.HERMES_API_URL }}" \
+              -e HERMES_API_KEY="${{ secrets.HERMES_API_KEY }}" \
+              -e HERMES_MODEL="${{ vars.HERMES_MODEL }}" \
+              -e HERMES_PROVIDER="${{ vars.HERMES_PROVIDER }}" \
               ghcr.io/${{ github.repository_owner }}/finance-assets-api:${{ inputs.version || 'latest' }}
 
             # 5. Limpeza de imagens antigas sem uso

@@ -25,6 +25,7 @@ import {
   Coins,
   Lightbulb,
   Pencil,
+  ScanSearch,
   Tag,
   Trash2,
   TrendingDown,
@@ -42,6 +43,7 @@ import {
   CATEGORY_TYPE_LABELS,
   getCategoryCurrency
 } from '@/features/categories/utils'
+import { StockAnalysisSection } from '@/features/fundamentals/components/StockAnalysisCard'
 import { PriceAlertsSection } from '@/features/price-alerts/components/PriceAlertsSection'
 import { AssetTransactions } from '@/features/transactions/components/AssetTransactions'
 import { formatCurrency } from '@/shared/utils/format-currency'
@@ -309,6 +311,19 @@ export function AssetDetailSheet({
           </Section>
 
           <Separator />
+
+          {asset.ticker && catType === CategoryType.VARIABLE_BR && (
+            <>
+              <Section
+                title="Fundamentos (6 filtros)"
+                icon={<ScanSearch className="size-3.5" />}
+              >
+                <StockAnalysisSection ticker={asset.ticker} />
+              </Section>
+
+              <Separator />
+            </>
+          )}
 
           {asset.marketAssetId && (
             <>

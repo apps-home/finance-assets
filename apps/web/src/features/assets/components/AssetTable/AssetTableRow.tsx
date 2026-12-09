@@ -18,6 +18,7 @@ import {
   CATEGORY_TYPE_LABELS,
   getCategoryCurrency
 } from '@/features/categories/utils'
+import { PortfolioScoreBadge } from '@/features/fundamentals/components/AnalysisScoreBadge'
 import { formatCurrency } from '@/shared/utils/format-currency'
 import { formatQuantity } from '@/shared/utils/format-number'
 import { formatPercentage } from '@/shared/utils/format-percentage'
@@ -99,6 +100,9 @@ export function AssetTableRow({
             >
               {asset.category?.name || CATEGORY_TYPE_LABELS[catType] || catType}
             </Badge>
+            {asset.isActive && catType === CategoryType.VARIABLE_BR && (
+              <PortfolioScoreBadge source="ASSET" id={asset.id} />
+            )}
             {!asset.isActive && (
               <Badge
                 variant="secondary"

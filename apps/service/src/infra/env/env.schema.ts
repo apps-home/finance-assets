@@ -50,7 +50,15 @@ export const envSchema = z.object({
   NOVU_APPLICATION_IDENTIFIER: optional(z.string()),
   // Só para a região EU: https://eu.api.novu.co e wss://eu.socket.novu.co
   NOVU_API_URL: optional(z.url()),
-  NOVU_SOCKET_URL: optional(z.url())
+  NOVU_SOCKET_URL: optional(z.url()),
+
+  // Hermes Agent (análise qualitativa de ações): sem URL e chave, fica desligado.
+  // URL na rede interna do Docker, ex.: http://hermes:8642
+  HERMES_API_URL: optional(z.url()),
+  HERMES_API_KEY: optional(z.string()),
+  // Opcionais: fixam o modelo/provider da análise (senão vale o padrão do Hermes)
+  HERMES_MODEL: optional(z.string()),
+  HERMES_PROVIDER: optional(z.string())
 })
 
 export type Env = z.infer<typeof envSchema>

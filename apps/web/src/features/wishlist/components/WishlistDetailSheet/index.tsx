@@ -25,6 +25,7 @@ import {
   Hourglass,
   Lightbulb,
   Pencil,
+  ScanSearch,
   Tag,
   Target,
   Trash2,
@@ -47,6 +48,7 @@ import {
   CATEGORY_TYPE_LABELS,
   getCategoryCurrency
 } from '@/features/categories/utils'
+import { StockAnalysisSection } from '@/features/fundamentals/components/StockAnalysisCard'
 import { PriceAlertsSection } from '@/features/price-alerts/components/PriceAlertsSection'
 import type { WishlistWithCategory } from '@/features/wishlist/api/types'
 import { useWishlistPriceHistory } from '@/features/wishlist/hooks/use-wishlist'
@@ -391,6 +393,19 @@ export function WishlistDetailSheet({
                 <p className="whitespace-pre-wrap rounded-lg border border-border bg-muted/10 p-3 text-foreground text-xs leading-relaxed">
                   {wishlist.notes}
                 </p>
+              </Section>
+            </>
+          )}
+
+          {wishlist.ticker && catType === CategoryType.VARIABLE_BR && (
+            <>
+              <Separator />
+
+              <Section
+                title="Fundamentos (6 filtros)"
+                icon={<ScanSearch className="size-3.5" />}
+              >
+                <StockAnalysisSection ticker={wishlist.ticker} />
               </Section>
             </>
           )}

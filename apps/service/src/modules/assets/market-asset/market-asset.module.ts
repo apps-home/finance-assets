@@ -23,6 +23,7 @@ import { PrismaMarketAssetRepository } from './infra/repositories/prisma.market-
     UpdateMarketPricesCron
   ],
   exports: [
+    MarketAssetRepository,
     ResolveMarketAssetUseCase,
     ResolveMarketAssetWithQuoteUseCase,
     RefreshMarketAssetQuoteUseCase
