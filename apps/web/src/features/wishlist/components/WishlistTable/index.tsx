@@ -32,7 +32,10 @@ import {
   CATEGORY_TYPE_LABELS,
   getCategoryCurrency
 } from '@/features/categories/utils'
-import { PortfolioScoreBadge } from '@/features/fundamentals/components/AnalysisScoreBadge'
+import {
+  FiiPortfolioScoreBadge,
+  PortfolioScoreBadge
+} from '@/features/fundamentals/components/AnalysisScoreBadge'
 import type { WishlistWithCategory } from '@/features/wishlist/api/types'
 import { getTargetPriceInfo } from '@/features/wishlist/utils/target-price'
 import { formatCurrency } from '@/shared/utils/format-currency'
@@ -132,6 +135,12 @@ export function WishlistTable({
                     </Badge>
                     {catType === CategoryType.VARIABLE_BR && (
                       <PortfolioScoreBadge source="WISHLIST" id={wishlist.id} />
+                    )}
+                    {catType === CategoryType.FII && (
+                      <FiiPortfolioScoreBadge
+                        source="WISHLIST"
+                        id={wishlist.id}
+                      />
                     )}
                     <Tooltip>
                       <TooltipTrigger

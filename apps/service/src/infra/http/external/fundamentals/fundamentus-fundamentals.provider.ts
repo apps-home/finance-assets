@@ -7,6 +7,13 @@ import {
   type MarketFundamentalsData
 } from '@/core/http/external/fundamentals/fundamentals-data.gateway'
 
+import {
+  cleanText,
+  nonZero,
+  parseBrazilianNumber,
+  readTitle
+} from './fundamentus-html'
+
 /** Colunas obrigatórias da tabela `#resultado`, pelo texto do cabeçalho */
 const REQUIRED_COLUMNS = {
   ticker: 'Papel',
@@ -116,10 +123,7 @@ export function parseFundamentusHtml(html: string): MarketFundamentalsData[] {
 
     byTicker.set(ticker, {
       ticker,
-      companyName:
-        decodeEntities(
-          cells[index.ticker]?.match(/title="([^"]*)"/i)?.[1]?.trim() ?? ''
-        ) || null,
+      companyName: readTitle(cells[index.ticker] ?? ''),
       price: nonZero(value('price')),
       dividendYield: value('dividendYield'),
       priceEarnings: nonZero(value('priceEarnings')),
@@ -152,34 +156,4 @@ function netDebtToEbit(
   }
 
   return Math.round((evToEbit - priceToEbit) * 100) / 100
-}
-
-/** O Fundamentus mostra 0 quando não tem o dado */
-function nonZero(value: number | null): number | null {
-  return value === 0 ? null : value
-}
-
-/** "1.039.600.000,00" | "-3,56" | "8,72%" -> número */
-function parseBrazilianNumber(text: string): number | null {
-  const normalized = text.replace(/%$/, '').replace(/\./g, '').replace(',', '.')
-
-  if (!normalized || normalized === '-') {
-    return null
-  }
-
-  const parsed = Number(normalized)
-
-  return Number.isFinite(parsed) ? parsed : null
-}
-
-function cleanText(html: string): string {
-  return decodeEntities(html.replace(/<[^>]+>/g, '')).trim()
-}
-
-function decodeEntities(text: string): string {
-  return text
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, ' ')
 }

@@ -4,13 +4,20 @@ import { toast } from 'sonner'
 import { queryClient } from '@/shared/providers/query-client'
 
 import {
+  getFiiAnalysis,
+  getFiiPortfolioAnalysis,
+  getFiiScreener,
   getPortfolioAnalysis,
   getScreener,
   getStockAnalysis,
   getStockInsight,
   requestStockInsight
 } from '../api'
-import type { PortfolioAnalysisSource, ScreenerParams } from '../api/types'
+import type {
+  FiiScreenerParams,
+  PortfolioAnalysisSource,
+  ScreenerParams
+} from '../api/types'
 
 export const FUNDAMENTALS_QUERY_KEY = 'fundamentals'
 
@@ -52,6 +59,46 @@ export function usePortfolioItemAnalysis(
   id: string
 ) {
   const query = usePortfolioAnalysis()
+
+  return query.data?.items.find(
+    (item) => item.source === source && item.id === id
+  )?.analysis
+}
+
+export function useFiiPortfolioAnalysis() {
+  return useQuery({
+    queryKey: [FUNDAMENTALS_QUERY_KEY, 'fii-portfolio'],
+    queryFn: getFiiPortfolioAnalysis,
+    placeholderData: (prev) => prev
+  })
+}
+
+export function useFiiScreener(params?: FiiScreenerParams, enabled = true) {
+  return useQuery({
+    queryKey: [FUNDAMENTALS_QUERY_KEY, 'fii-screener', params],
+    queryFn: () => getFiiScreener(params),
+    enabled,
+    placeholderData: (prev) => prev,
+    staleTime: STALE_TIME_MS
+  })
+}
+
+export function useFiiAnalysis(ticker: string | null | undefined) {
+  return useQuery({
+    queryKey: [FUNDAMENTALS_QUERY_KEY, 'fii', ticker],
+    queryFn: () => getFiiAnalysis(ticker as string),
+    enabled: !!ticker,
+    staleTime: STALE_TIME_MS,
+    retry: false
+  })
+}
+
+/** Análise de um FII da carteira/wishlist, lida da análise da carteira */
+export function useFiiPortfolioItemAnalysis(
+  source: PortfolioAnalysisSource,
+  id: string
+) {
+  const query = useFiiPortfolioAnalysis()
 
   return query.data?.items.find(
     (item) => item.source === source && item.id === id

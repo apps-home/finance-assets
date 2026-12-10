@@ -9,8 +9,8 @@ export type IndicatorStatus = 'PASS' | 'FAIL' | 'MISSING'
 
 export type ScreeningVerdict = 'APPROVED' | 'PARTIAL' | 'REJECTED' | 'NO_DATA'
 
-export interface IndicatorResult {
-  key: ScreeningIndicatorKey
+export interface IndicatorResult<K extends string = ScreeningIndicatorKey> {
+  key: K
   label: string
   rule: string
   value: number | null
@@ -21,12 +21,14 @@ export interface IndicatorResult {
   warning: string | null
 }
 
-export interface StockScreening {
-  indicators: IndicatorResult[]
+export interface Screening<
+  I extends IndicatorResult<string> = IndicatorResult
+> {
+  indicators: I[]
   avgDailyLiquidity: number | null
   /** `null` quando a liquidez não é conhecida */
   liquidityOk: boolean | null
-  /** Filtros aprovados (0 a 6) */
+  /** Filtros aprovados */
   passed: number
   /** Filtros com dado (aprovados + reprovados) */
   evaluated: number
@@ -35,6 +37,8 @@ export interface StockScreening {
   total: number
   verdict: ScreeningVerdict
 }
+
+export type StockScreening = Screening
 
 /**
  * Aplica os 6 filtros a uma ação. Indicador sem dado (ex.: margem e dívida de
@@ -65,6 +69,19 @@ export function screenStock(
     }
   })
 
+  return summarizeScreening(
+    indicators,
+    data.avgDailyLiquidity,
+    MIN_AVG_DAILY_LIQUIDITY
+  )
+}
+
+/** Nota e veredito a partir dos indicadores já avaliados (ações e FIIs) */
+export function summarizeScreening<I extends IndicatorResult<string>>(
+  indicators: I[],
+  avgDailyLiquidity: number | null,
+  minLiquidity: number
+): Screening<I> {
   const passed = indicators.filter((item) => item.status === 'PASS').length
   const evaluated = indicators.filter(
     (item) => item.status !== 'MISSING'
@@ -74,11 +91,9 @@ export function screenStock(
 
   return {
     indicators,
-    avgDailyLiquidity: data.avgDailyLiquidity,
+    avgDailyLiquidity,
     liquidityOk:
-      data.avgDailyLiquidity === null
-        ? null
-        : data.avgDailyLiquidity >= MIN_AVG_DAILY_LIQUIDITY,
+      avgDailyLiquidity === null ? null : avgDailyLiquidity >= minLiquidity,
     passed,
     evaluated,
     warnings,

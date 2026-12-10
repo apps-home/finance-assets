@@ -2,8 +2,10 @@ import { CheckCircle2, CircleDashed, CircleMinus, XCircle } from 'lucide-react'
 
 import type {
   ComplementaryIndicator,
+  FiiKind,
   IndicatorResult,
   IndicatorStatus,
+  IndicatorUnit,
   ScreeningVerdict
 } from '../api/types'
 
@@ -12,15 +14,15 @@ export const VERDICT_INFO: Record<
   { label: string; className: string }
 > = {
   APPROVED: {
-    label: 'Aprovada nos 6 filtros',
+    label: 'Passou em todos os filtros',
     className: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
   },
   PARTIAL: {
-    label: 'Aprovada em parte',
+    label: 'Passou em parte dos filtros',
     className: 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
   },
   REJECTED: {
-    label: 'Reprovada na maioria',
+    label: 'Reprovou na maioria dos filtros',
     className: 'bg-red-500/15 text-red-600 dark:text-red-400'
   },
   NO_DATA: {
@@ -62,36 +64,57 @@ const PERCENT_KEYS = new Set([
   'profitCagr'
 ])
 
-/** Valor do indicador no formato da regra: "% " para percentuais, "x" para múltiplos */
-export function formatIndicator(indicator: IndicatorResult): string {
-  if (indicator.value === null) {
+export const FII_KIND_LABELS: Record<FiiKind, string> = {
+  BRICK: 'Tijolo',
+  PAPER: 'Papel',
+  UNKNOWN: 'Tipo não informado'
+}
+
+/** Valor do indicador no formato da unidade (nas ações, definida pela chave) */
+export function formatIndicator(indicator: IndicatorResult<string>): string {
+  const { value, key, unit } = indicator
+
+  if (value === null) {
     return '—'
   }
 
-  return formatValue(indicator.value, PERCENT_KEYS.has(indicator.key))
+  return formatValue(
+    value,
+    unit ?? (PERCENT_KEYS.has(key) ? 'PERCENT' : 'MULTIPLE')
+  )
 }
 
-export function formatComplementary(indicator: ComplementaryIndicator): string {
+export function formatComplementary(
+  indicator: ComplementaryIndicator<string>
+): string {
   return indicator.value === null
     ? '—'
-    : formatValue(indicator.value, indicator.unit === 'PERCENT')
+    : formatValue(indicator.value, indicator.unit)
 }
 
-function formatValue(value: number, isPercent: boolean): string {
+function formatValue(value: number, unit: IndicatorUnit): string {
+  if (unit === 'MONEY') {
+    return formatAbbreviatedCurrency(value)
+  }
+
+  if (unit === 'COUNT') {
+    return value.toLocaleString('pt-BR')
+  }
+
   const formatted = value.toLocaleString('pt-BR', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
   })
 
-  return isPercent ? `${formatted}%` : formatted
+  return unit === 'PERCENT' ? `${formatted}%` : formatted
 }
 
 /** Liquidez em reais, abreviada (ex.: R$ 12,3 mi) */
 export function formatLiquidity(value: number | null): string {
-  if (value === null) {
-    return '—'
-  }
+  return value === null ? '—' : formatAbbreviatedCurrency(value)
+}
 
+function formatAbbreviatedCurrency(value: number): string {
   if (value >= 1_000_000_000) {
     return `R$ ${(value / 1_000_000_000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} bi`
   }

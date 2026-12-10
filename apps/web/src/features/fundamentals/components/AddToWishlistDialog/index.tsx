@@ -22,7 +22,7 @@ interface AddToWishlistDialogProps {
   onConfirm: (categoryId: string) => void
 }
 
-/** Escolha da categoria quando o usuário tem mais de uma de Ações BR */
+/** Escolha da categoria quando o usuário tem mais de uma do tipo do ativo */
 export function AddToWishlistDialog({
   ticker,
   categories,
@@ -42,7 +42,7 @@ export function AddToWishlistDialog({
         <DialogHeader>
           <DialogTitle>Adicionar {ticker} à wishlist</DialogTitle>
           <DialogDescription>
-            Escolha a categoria de Ações BR em que o ativo vai ficar.
+            Escolha a categoria em que o ativo vai ficar.
           </DialogDescription>
         </DialogHeader>
 

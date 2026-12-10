@@ -8,16 +8,13 @@ import { WishlistRepository } from '@/modules/assets/wishlist/domain/wishlist.re
 import { StockFundamentalsRepository } from '../../domain/stock-fundamentals.repository'
 import { type StockAnalysis, toStockAnalysis } from './stock-analysis'
 import { SyncFundamentalsUseCase } from './sync-fundamentals'
+import {
+  latestFetchedAt,
+  listTrackedItems,
+  type TrackedItem
+} from './tracked-items'
 
-export type PortfolioAnalysisSource = 'ASSET' | 'WISHLIST'
-
-export interface PortfolioAnalysisItem {
-  source: PortfolioAnalysisSource
-  /** Id do ativo ou do item da wishlist */
-  id: string
-  ticker: string
-  name: string
-  categoryId: string
+export interface PortfolioAnalysisItem extends TrackedItem {
   /** `null` quando o ticker não está no snapshot */
   analysis: StockAnalysis | null
 }
@@ -43,38 +40,12 @@ export class GetPortfolioAnalysisUseCase {
   ) {}
 
   async execute(userId: string): Promise<Response> {
-    const type = CategoryType.VARIABLE_BR
-
-    const [assets, wishlist] = await Promise.all([
-      this.assetRepository.list({ userId, type, status: 'ACTIVE' }),
-      this.wishlistRepository.list({ userId, type })
-    ])
-
-    const items: Omit<PortfolioAnalysisItem, 'analysis'>[] = [
-      ...assets
-        .filter(
-          ({ asset, category }) =>
-            category.type === type && asset.isActive && asset.ticker
-        )
-        .map(({ asset, category }) => ({
-          source: 'ASSET' as const,
-          id: asset.id,
-          ticker: asset.ticker.toUpperCase(),
-          name: asset.name,
-          categoryId: category.id
-        })),
-      ...wishlist
-        .filter(
-          ({ wishlist, category }) => category.type === type && wishlist.ticker
-        )
-        .map(({ wishlist, category }) => ({
-          source: 'WISHLIST' as const,
-          id: wishlist.id,
-          ticker: wishlist.ticker.toUpperCase(),
-          name: wishlist.name,
-          categoryId: category.id
-        }))
-    ]
+    const items = await listTrackedItems(
+      this.assetRepository,
+      this.wishlistRepository,
+      userId,
+      CategoryType.VARIABLE_BR
+    )
 
     if (items.length === 0) {
       return right({ fetchedAt: null, items: [] })
@@ -87,14 +58,8 @@ export class GetPortfolioAnalysisUseCase {
     ])
     const byTicker = new Map(records.map((record) => [record.ticker, record]))
 
-    const fetchedAt = records.reduce<Date | null>(
-      (latest, record) =>
-        !latest || record.fetchedAt > latest ? record.fetchedAt : latest,
-      null
-    )
-
     return right({
-      fetchedAt,
+      fetchedAt: latestFetchedAt(records),
       items: items.map((item) => {
         const record = byTicker.get(item.ticker)
 

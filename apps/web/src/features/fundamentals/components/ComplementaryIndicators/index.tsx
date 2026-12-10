@@ -12,11 +12,11 @@ import type { ComplementaryIndicator } from '../../api/types'
 import { formatComplementary, WARNING_CLASS } from '../../utils'
 
 interface ComplementaryIndicatorsProps {
-  indicators: ComplementaryIndicator[]
+  indicators: ComplementaryIndicator<string>[]
   className?: string
 }
 
-/** Informações além dos 6 filtros, em cor neutra: não contam na nota */
+/** Informações além dos filtros, em cor neutra: não contam na nota */
 export function ComplementaryIndicators({
   indicators,
   className

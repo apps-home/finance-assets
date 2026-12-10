@@ -4,15 +4,18 @@ import { ExternalLink } from 'lucide-react'
 
 interface ExternalAnalysisLinksProps {
   ticker: string
+  type?: 'STOCK' | 'FII'
   className?: string
 }
 
-/** Atalhos para a página da ação no Status Invest e no Fundamentus */
+/** Atalhos para a página do ativo no Status Invest e no Fundamentus */
 export function ExternalAnalysisLinks({
   ticker,
+  type = 'STOCK',
   className
 }: ExternalAnalysisLinksProps) {
   const code = ticker.trim().toUpperCase()
+  const section = type === 'FII' ? 'fundos-imobiliarios' : 'acoes'
 
   return (
     <div
@@ -21,7 +24,7 @@ export function ExternalAnalysisLinks({
     >
       <Button asChild variant="outline" size="sm" className="gap-1.5 text-xs">
         <a
-          href={`https://statusinvest.com.br/acoes/${code.toLowerCase()}`}
+          href={`https://statusinvest.com.br/${section}/${code.toLowerCase()}`}
           target="_blank"
           rel="noopener noreferrer"
         >

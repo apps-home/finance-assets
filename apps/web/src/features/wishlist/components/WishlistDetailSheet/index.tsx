@@ -48,6 +48,7 @@ import {
   CATEGORY_TYPE_LABELS,
   getCategoryCurrency
 } from '@/features/categories/utils'
+import { FiiAnalysisSection } from '@/features/fundamentals/components/FiiAnalysisCard'
 import { StockAnalysisSection } from '@/features/fundamentals/components/StockAnalysisCard'
 import { PriceAlertsSection } from '@/features/price-alerts/components/PriceAlertsSection'
 import type { WishlistWithCategory } from '@/features/wishlist/api/types'
@@ -406,6 +407,19 @@ export function WishlistDetailSheet({
                 icon={<ScanSearch className="size-3.5" />}
               >
                 <StockAnalysisSection ticker={wishlist.ticker} />
+              </Section>
+            </>
+          )}
+
+          {wishlist.ticker && catType === CategoryType.FII && (
+            <>
+              <Separator />
+
+              <Section
+                title="Fundamentos do FII"
+                icon={<ScanSearch className="size-3.5" />}
+              >
+                <FiiAnalysisSection ticker={wishlist.ticker} />
               </Section>
             </>
           )}

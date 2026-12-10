@@ -10,8 +10,10 @@ export type IndicatorStatus = 'PASS' | 'FAIL' | 'MISSING'
 
 export type ScreeningVerdict = 'APPROVED' | 'PARTIAL' | 'REJECTED' | 'NO_DATA'
 
-export interface IndicatorResult {
-  key: ScreeningIndicatorKey
+export type IndicatorUnit = 'PERCENT' | 'MULTIPLE' | 'MONEY' | 'COUNT'
+
+export interface IndicatorResult<K extends string = ScreeningIndicatorKey> {
+  key: K
   label: string
   rule: string
   value: number | null
@@ -20,10 +22,12 @@ export interface IndicatorResult {
   note: string | null
   /** Valor que passa no filtro mas merece conferência */
   warning: string | null
+  /** Só nos FIIs; nas ações o formato sai da chave */
+  unit?: IndicatorUnit
 }
 
-export interface StockScreening {
-  indicators: IndicatorResult[]
+export interface Screening<K extends string = ScreeningIndicatorKey> {
+  indicators: IndicatorResult<K>[]
   avgDailyLiquidity: number | null
   liquidityOk: boolean | null
   passed: number
@@ -32,6 +36,8 @@ export interface StockScreening {
   total: number
   verdict: ScreeningVerdict
 }
+
+export type StockScreening = Screening
 
 export type ComplementaryIndicatorKey =
   | 'priceToBook'
@@ -43,12 +49,14 @@ export type ComplementaryIndicatorKey =
   | 'cashConversion'
   | 'profitConcentration'
 
-/** Informação além dos 6 filtros: não aprova, não reprova e não conta na nota */
-export interface ComplementaryIndicator {
-  key: ComplementaryIndicatorKey
+/** Informação além dos filtros: não aprova, não reprova e não conta na nota */
+export interface ComplementaryIndicator<
+  K extends string = ComplementaryIndicatorKey
+> {
+  key: K
   label: string
   description: string
-  unit: 'PERCENT' | 'MULTIPLE'
+  unit: IndicatorUnit
   value: number | null
   note: string | null
   warning: string | null
@@ -95,6 +103,57 @@ export interface Screener {
   fetchedAt: string | null
   minLiquidity: number
   items: ScreenerItem[]
+}
+
+/** `BRICK`: tijolo; `PAPER`: papel, fundo de fundos ou Fiagro; `UNKNOWN`: sem os dados dos imóveis */
+export type FiiKind = 'BRICK' | 'PAPER' | 'UNKNOWN'
+
+export type FiiIndicatorKey =
+  | 'dividendYield'
+  | 'priceToBook'
+  | 'incomeCoverage'
+  | 'marketCap'
+  | 'vacancy'
+  | 'propertyCount'
+
+export interface FiiAnalysis {
+  ticker: string
+  companyName: string | null
+  kind: FiiKind
+  price: number | null
+  fetchedAt: string
+  /** 6 filtros para tijolo e 4 para papel (sem vacância e imóveis) */
+  screening: Screening<FiiIndicatorKey>
+  complementary: ComplementaryIndicator<'ffoYield' | 'capRate'>[]
+}
+
+export interface FiiPortfolioAnalysisItem
+  extends Omit<PortfolioAnalysisItem, 'analysis'> {
+  analysis: FiiAnalysis | null
+}
+
+export interface FiiPortfolioAnalysis {
+  fetchedAt: string | null
+  items: FiiPortfolioAnalysisItem[]
+}
+
+export interface FiiScreenerParams {
+  search?: string
+  kind?: FiiKind
+  /** Máximo de filtros não aprovados (reprovados ou sem dado) */
+  maxMissed?: number
+  minLiquidity?: number
+}
+
+export interface FiiScreenerItem extends FiiAnalysis {
+  inPortfolio: boolean
+  inWishlist: boolean
+}
+
+export interface FiiScreener {
+  fetchedAt: string | null
+  minLiquidity: number
+  items: FiiScreenerItem[]
 }
 
 export type StockInsightStatus = 'PENDING' | 'DONE' | 'FAILED'

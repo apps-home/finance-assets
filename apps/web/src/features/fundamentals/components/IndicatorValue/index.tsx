@@ -12,7 +12,7 @@ import type { IndicatorResult } from '../../api/types'
 import { formatIndicator, STATUS_INFO, WARNING_CLASS } from '../../utils'
 
 interface IndicatorValueProps {
-  indicator: IndicatorResult
+  indicator: IndicatorResult<string>
   className?: string
 }
 

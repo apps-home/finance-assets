@@ -52,6 +52,7 @@ O schema é dividido em dois namespaces PostgreSQL: `better-auth` (autenticaçã
 | `price_alerts` | Alerta de preço de um ativo **ou** de um item da wishlist (`CHECK` exige exatamente um). Campos: `id`, `userId`, `marketAssetId` (ticker vigiado, fixado na criação), `assetId?`, `wishlistId?`, `targetPrice` (na moeda da categoria da origem), `direction` (`PriceAlertDirection`: `ABOVE`\|`BELOW`), `status` (`PriceAlertStatus`: `ARMED`\|`TRIGGERED`), `lastTriggeredAt`, `lastTriggeredPrice`, `triggerCount`. Excluir a origem exclui os alertas. |
 
 | `stock_fundamentals` | Snapshot global (sem usuário) dos indicadores fundamentalistas das ações da B3, um registro por ticker, trocado a cada sync. Campos: `ticker` (único), `companyName`, `price`, `dividendYield`, `priceEarnings`, `returnOnEquity`, `netMargin`, `netDebtToEbit`, `avgDailyLiquidity`, `priceToBook`, `evToEbitda`, `returnOnInvestedCapital`, `currentRatio`, `revenueGrowth`, `fetchedAt` (Fundamentus) e `profitCagr`, `profitCagrYears`, `earningsYear`, `payoutRatio`, `cashConversion`, `profitConcentration`, `profitConcentrationQuarter`, `profitCagrUpdatedAt` (Yahoo, mantidos entre syncs). Percentuais em %. |
+| `fii_fundamentals` | Snapshot global dos indicadores dos FIIs da B3 (Fundamentus), um registro por ticker, trocado a cada sync. Campos: `ticker` (único), `companyName`, `segment`, `price`, `ffoYield`, `dividendYield`, `priceToBook`, `marketCap`, `avgDailyLiquidity`, `propertyCount`, `capRate`, `vacancy`, `fetchedAt`. Percentuais em %. |
 | `stock_insights` | Análise qualitativa de uma ação BR feita pelo Hermes Agent (cache global por ticker). Campos: `ticker`, `status` (`StockInsightStatus`: `PENDING`\|`DONE`\|`FAILED`), `runId` (run no Hermes), `result` (JSON validado), `error`, `requestedByUserId` (só para limite diário e aviso), `fundamentalsFetchedAt`, `requestedAt`, `completedAt`, `expiresAt`. |
 
 > Todas as FKs usam `onDelete: Cascade`: excluir uma categoria remove seus ativos, wishlist, registros e competências.
@@ -103,7 +104,7 @@ modules/
 │   └── wishlist/       # Lista de desejos / ativos monitorados
 ├── budgets/            # Registros mensais (AssetRecord)
 ├── dividends/          # Proventos por ativo (CRUD, resumos, próximos pagamentos, sync Yahoo/Polygon)
-├── fundamentals/       # Análise fundamentalista de ações BR (6 filtros), ranking da B3 (Fundamentus + Yahoo) e análise qualitativa por IA (Hermes)
+├── fundamentals/       # Análise fundamentalista de ações BR (6 filtros) e FIIs (6 tijolo, 4 papel), ranking da B3 (Fundamentus + Yahoo) e análise qualitativa por IA (Hermes)
 ├── indicators/         # Cache de CDI diário e IPCA do Banco Central (renda fixa automática)
 ├── performance/        # Rentabilidade da carteira e por categoria vs CDI, Ibovespa, IFIX, S&P 500 e bitcoin (R$)
 ├── transactions/       # Operações por ativo (compra, venda, eventos), posição calculada e aporte do mês
@@ -232,6 +233,7 @@ Todos exigem `Authorization: Bearer <session token>` e respondem apenas com dado
 | **Transactions** | `POST /transactions` (body com `assetId`), `GET /transactions`, `GET /transactions/contributions`, `PATCH/DELETE /transactions/:id` | `assetId`, `categoryId`, `from`, `to` (em `GET /transactions`); `year`, `month` (em `/contributions`) |
 | **Performance** | `GET /performance`, `GET /performance/assets` | `from`, `to` (`AAAA-MM`, opcionais); `scope` (`all`|`variable`|`fixed`, padrão `all`) |
 | **Fundamentals** | `GET /fundamentals/portfolio`, `GET /fundamentals/screener`, `GET /fundamentals/:ticker` (ticker B3, ex.: `WEGE3`), `GET/POST /fundamentals/:ticker/insight` (análise qualitativa; body `{ force? }`) | `search`, `minPassed` (0–6), `minLiquidity` (R$, padrão 2,5 mi) em `/screener` |
+| **Fundamentals (FIIs)** | `GET /fundamentals/fiis/portfolio`, `GET /fundamentals/fiis/screener`, `GET /fundamentals/fiis/:ticker` | `search`, `kind` (`BRICK`\|`PAPER`\|`UNKNOWN`), `maxMissed` (0–6, filtros não aprovados), `minLiquidity` (R$, padrão 1 mi) em `/screener` |
 | **Price alerts** | `POST /price-alerts` (body com `assetId` **ou** `wishlistId` e `targetPrice`), `GET /price-alerts`, `DELETE /price-alerts/:id` | `assetId`, `wishlistId` |
 | **Notifications** | `GET /notifications/inbox-session` (credenciais do Inbox do Novu; `{ enabled: false }` sem Novu) | — |
 | **Users** | `GET /users/:id`, `PATCH /users/:id/upload-avatar`, `GET /users/:id/download-avatar` (somente o próprio usuário) | — |
@@ -364,6 +366,15 @@ A wishlist não usa evento: `CreateWishlistUseCase` usa `ResolveMarketAssetWithQ
 - **Sync:** `sync-fundamentals.cron.ts` de segunda a sexta às 20:00 (America/Sao_Paulo) troca o snapshot inteiro (`replaceAll`: `deleteMany` + `createMany` numa transação, mesclando o CAGR já calculado) e depois roda `syncProfitGrowth`. As consultas chamam `SyncFundamentalsUseCase.ensureFresh`, que busca o Fundamentus na hora se o snapshot não existe ou passou de 24h (cooldown de 1h depois de uma falha) e dispara o CAGR em segundo plano.
 - **Endpoints:** `/portfolio` analisa os ativos **ativos** e os itens da wishlist do usuário em categorias `VARIABLE_BR` (`{ source: ASSET|WISHLIST, id, ticker, name, categoryId, analysis }`, `analysis: null` se o ticker não estiver no snapshot); `/screener` lista as ações com liquidez mínima, ordenadas por `passed` e depois por DY, com `inPortfolio`/`inWishlist`; `/:ticker` responde 404 (`StockFundamentalsNotFoundError`) para ticker sem dado. Todos devolvem `fetchedAt`.
 - **Web:** página `/analysis` (abas "Minhas ações" e "Descobrir (B3)", com "Adicionar à wishlist"), nota `X/6` nas tabelas de `/assets` e `/wishlist` e seção "Fundamentos" nos sheets de detalhe, só para Ações BR, com atalhos para a página da ação no Status Invest e no Fundamentus.
+
+### Análise de FIIs (`modules/fundamentals`)
+
+- **Fonte:** `https://www.fundamentus.com.br/fii_resultado.php` (`fundamentus-fii.provider.ts`, ~580 fundos numa página, mesmos cuidados da de ações; os helpers de leitura ficam em `fundamentus-html.ts`). Todas as colunas usadas são obrigatórias. Zero vira `null` em preço, FFO Yield, DY (aparece zerado em fundos que pagam todo mês, como KNCA11), P/VP, valor de mercado e cap rate; vacância zero é real. O nome é encurtado (`shortenFundName`).
+- **Tijolo ou papel** (`domain/fii-kind.ts`): a fonte não informa, e o segmento engana (MXRF11 aparece como Logística). Com imóveis **e** cap rate é `BRICK`; sem aluguel é `PAPER` (CRI, fundo de fundos, Fiagro; pode ter imóveis retomados); segmento de imóveis sem nenhum dado deles é `UNKNOWN`. É uma dedução: fundo híbrido com imóveis (KNHF11) sai como tijolo.
+- **Filtros** (`domain/fii-screening.ts`, limites num lugar só): 4 para todos (DY ≥ 8%, ou ≥ 10% em papel; P/VP ≤ 1,05; cobertura do rendimento ≥ 80%; valor de mercado ≥ R$ 500 mi) e mais 2 em `BRICK` e `UNKNOWN` (vacância ≤ 10% e 5 ou mais imóveis; em `UNKNOWN` ficam `MISSING`). **Cobertura** = FFO Yield ÷ DY: quanto do distribuído veio do resultado recorrente (TRXF11: DY de 22,8% com 33% de cobertura). **Avisos** sem mudar a nota: DY > 18% e P/VP < 0,7. Vacância ≥ 80% com 3 ou mais imóveis é dado inconsistente (XPML11, HSML11) e fica `MISSING`. FFO Yield e cap rate vão em `complementary`, fora da nota.
+- **Ranking:** liquidez diária ≥ R$ 1 mi, ordenado pela **proporção** de filtros aprovados (4/4 empata com 6/6), depois por menos avisos e maior DY. O filtro de nota é `maxMissed`, porque o total muda com o tipo.
+- **Sync:** no mesmo cron das 20h, antes das ações e sem depender delas; `SyncFiiFundamentalsUseCase.ensureFresh` busca na consulta se o snapshot não existe ou passou de 24h (cooldown de 1h).
+- **Web:** `/analysis?classe=fiis` (abas "Meus FIIs" e "Descobrir (B3)"), nota nas tabelas de `/assets` e `/wishlist` e seção "Fundamentos do FII" nos sheets de detalhe. Sem análise qualitativa por IA (só ações).
 
 ### Análise Qualitativa por IA (`modules/fundamentals` + Hermes Agent)
 

@@ -1,6 +1,10 @@
 import { apiClient } from '@/infrastructure/services/api-client'
 
 import type {
+  FiiAnalysis,
+  FiiPortfolioAnalysis,
+  FiiScreener,
+  FiiScreenerParams,
   PortfolioAnalysis,
   Screener,
   ScreenerParams,
@@ -9,6 +13,19 @@ import type {
 } from './types'
 
 const BASE_URL = '/fundamentals'
+
+/**
+ * Ticker sem dados (404) é um resultado normal aqui: vira `null`, sem passar
+ * pelo redirecionamento para /not-found do apiClient.
+ */
+async function getOrNull<T>(url: string): Promise<T | null> {
+  const response = await apiClient.get<T>(url, {
+    validateStatus: (status) =>
+      (status >= 200 && status < 300) || status === 404
+  })
+
+  return response.status === 404 ? null : response.data
+}
 
 /** Ações BR da carteira e da wishlist com os 6 filtros fundamentalistas */
 export async function getPortfolioAnalysis(): Promise<PortfolioAnalysis> {
@@ -26,11 +43,33 @@ export async function getScreener(params?: ScreenerParams): Promise<Screener> {
   return response.data
 }
 
-export async function getStockAnalysis(ticker: string): Promise<StockAnalysis> {
-  const response = await apiClient.get<StockAnalysis>(
-    `${BASE_URL}/${encodeURIComponent(ticker)}`
+export function getStockAnalysis(
+  ticker: string
+): Promise<StockAnalysis | null> {
+  return getOrNull(`${BASE_URL}/${encodeURIComponent(ticker)}`)
+}
+
+/** FIIs da carteira e da wishlist com os filtros de FIIs */
+export async function getFiiPortfolioAnalysis(): Promise<FiiPortfolioAnalysis> {
+  const response = await apiClient.get<FiiPortfolioAnalysis>(
+    `${BASE_URL}/fiis/portfolio`
   )
   return response.data
+}
+
+/** Ranking dos FIIs da B3 pelos filtros aprovados */
+export async function getFiiScreener(
+  params?: FiiScreenerParams
+): Promise<FiiScreener> {
+  const response = await apiClient.get<FiiScreener>(
+    `${BASE_URL}/fiis/screener`,
+    { params }
+  )
+  return response.data
+}
+
+export function getFiiAnalysis(ticker: string): Promise<FiiAnalysis | null> {
+  return getOrNull(`${BASE_URL}/fiis/${encodeURIComponent(ticker)}`)
 }
 
 /** Análise qualitativa (IA) do ticker: pronta, em andamento e última falha */

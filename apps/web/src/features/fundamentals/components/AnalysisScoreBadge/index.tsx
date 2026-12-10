@@ -8,12 +8,15 @@ import {
 } from '@lib/ui/components/tooltip'
 import { cn } from '@lib/ui/lib/utils'
 
-import type { PortfolioAnalysisSource, StockScreening } from '../../api/types'
-import { usePortfolioItemAnalysis } from '../../hooks/use-fundamentals'
+import type { PortfolioAnalysisSource, Screening } from '../../api/types'
+import {
+  useFiiPortfolioItemAnalysis,
+  usePortfolioItemAnalysis
+} from '../../hooks/use-fundamentals'
 import { STATUS_INFO, VERDICT_INFO } from '../../utils'
 
 interface AnalysisScoreBadgeProps {
-  screening: StockScreening
+  screening: Screening<string>
   className?: string
 }
 
@@ -82,6 +85,23 @@ export function PortfolioScoreBadge({
   className
 }: PortfolioScoreBadgeProps) {
   const analysis = usePortfolioItemAnalysis(source, id)
+
+  if (!analysis) {
+    return null
+  }
+
+  return (
+    <AnalysisScoreBadge screening={analysis.screening} className={className} />
+  )
+}
+
+/** Nota de um FII da carteira ou da wishlist */
+export function FiiPortfolioScoreBadge({
+  source,
+  id,
+  className
+}: PortfolioScoreBadgeProps) {
+  const analysis = useFiiPortfolioItemAnalysis(source, id)
 
   if (!analysis) {
     return null

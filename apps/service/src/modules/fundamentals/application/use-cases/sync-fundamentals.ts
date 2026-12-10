@@ -21,7 +21,7 @@ export const FUNDAMENTALS_MAX_AGE_MS = 24 * 60 * 60 * 1000
 export const PROFIT_GROWTH_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 
 /** Evita martelar o provider quando ele está fora ou bloqueando */
-const RETRY_COOLDOWN_MS = 60 * 60 * 1000
+export const RETRY_COOLDOWN_MS = 60 * 60 * 1000
 
 @Injectable()
 export class SyncFundamentalsUseCase {
