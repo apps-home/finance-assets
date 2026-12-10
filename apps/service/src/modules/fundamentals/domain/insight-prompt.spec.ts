@@ -1,6 +1,7 @@
 import { makeStockFundamentals } from '@test/factories/make-stock-fundamentals'
 import { describe, expect, it } from 'vitest'
 
+import { buildComplementaryIndicators } from './complementary-indicators'
 import { buildInsightInput, INSIGHT_INSTRUCTIONS } from './insight-prompt'
 import { screenStock } from './screen-stock'
 
@@ -12,13 +13,17 @@ describe('buildInsightInput', () => {
       price: 5.5,
       dividendYield: 41.38,
       netMargin: null,
-      fetchedAt: new Date('2026-12-09T20:00:00Z')
+      fetchedAt: new Date('2026-12-09T20:00:00Z'),
+      currentRatio: null,
+      profitConcentration: 48.48,
+      profitConcentrationQuarter: '2T26'
     })
 
     const input = buildInsightInput({
       ...record,
       requestedAt: new Date('2026-12-09T20:30:00Z'),
-      screening: screenStock(record)
+      screening: screenStock(record),
+      complementary: buildComplementaryIndicators(record)
     })
 
     expect(input).toContain('Analise a ação GRND3 (GRENDENE), negociada na B3.')
@@ -31,6 +36,14 @@ describe('buildInsightInput', () => {
       'Margem líquida [netMargin]: sem dado. Regra: ≥ 10%. Resultado: sem dado.'
     )
     expect(input).toContain('Liquidez média diária (2 meses)')
+    expect(input).toContain(
+      'Informações complementares (não contam na triagem):'
+    )
+    expect(input).toContain('- Payout: 45% (em 2025).')
+    expect(input).toContain('- Liquidez corrente: sem dado.')
+    expect(input).toContain(
+      '- Maior trimestre: 48,48% (2T26). Aviso: O 2T26 concentrou 48%'
+    )
   })
 
   it.each([
@@ -47,7 +60,8 @@ describe('buildInsightInput', () => {
       const input = buildInsightInput({
         ...record,
         requestedAt: new Date(requestedAt),
-        screening: screenStock(record)
+        screening: screenStock(record),
+        complementary: buildComplementaryIndicators(record)
       })
 
       expect(input).toContain(`Hoje é ${today}.`)

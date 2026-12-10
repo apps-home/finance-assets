@@ -33,12 +33,35 @@ export interface StockScreening {
   verdict: ScreeningVerdict
 }
 
+export type ComplementaryIndicatorKey =
+  | 'priceToBook'
+  | 'evToEbitda'
+  | 'returnOnInvestedCapital'
+  | 'revenueGrowth'
+  | 'currentRatio'
+  | 'payoutRatio'
+  | 'cashConversion'
+  | 'profitConcentration'
+
+/** Informação além dos 6 filtros: não aprova, não reprova e não conta na nota */
+export interface ComplementaryIndicator {
+  key: ComplementaryIndicatorKey
+  label: string
+  description: string
+  unit: 'PERCENT' | 'MULTIPLE'
+  value: number | null
+  note: string | null
+  warning: string | null
+}
+
 export interface StockAnalysis {
   ticker: string
   companyName: string | null
   price: number | null
   fetchedAt: string
   screening: StockScreening
+  /** Ausente enquanto a API estiver numa versão anterior */
+  complementary?: ComplementaryIndicator[]
 }
 
 export type PortfolioAnalysisSource = 'ASSET' | 'WISHLIST'

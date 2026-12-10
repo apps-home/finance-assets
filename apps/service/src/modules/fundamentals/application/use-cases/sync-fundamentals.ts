@@ -5,9 +5,11 @@ import { ProfitHistoryGateway } from '@/core/http/external/fundamentals/profit-h
 import { CategoryType } from '@/modules/assets/categories/domain/category.entity'
 import { MarketAssetRepository } from '@/modules/assets/market-asset/domain/market-asset.repository'
 
+import { calcEarningsQuality } from '../../domain/earnings-quality'
 import { calcProfitCagr } from '../../domain/profit-cagr'
 import { MIN_AVG_DAILY_LIQUIDITY } from '../../domain/screening-criteria'
 import {
+  type StockEarnings,
   type StockFundamentalsRecord,
   StockFundamentalsRepository
 } from '../../domain/stock-fundamentals.repository'
@@ -15,7 +17,7 @@ import {
 /** Idade máxima do snapshot antes de buscar de novo na consulta */
 export const FUNDAMENTALS_MAX_AGE_MS = 24 * 60 * 60 * 1000
 
-/** O lucro anual muda uma vez por ano: renovar o CAGR toda semana basta */
+/** Os resultados saem uma vez por trimestre: renovar toda semana basta */
 export const PROFIT_GROWTH_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 
 /** Evita martelar o provider quando ele está fora ou bloqueando */
@@ -38,8 +40,8 @@ export class SyncFundamentalsUseCase {
   ) {}
 
   /**
-   * Busca os indicadores da bolsa e grava o snapshot, mantendo o CAGR do
-   * lucro já calculado. Devolve `false` se o provider falhou.
+   * Busca os indicadores da bolsa e grava o snapshot, mantendo o que já
+   * foi calculado dos resultados (CAGR, payout…). Devolve `false` se o provider falhou.
    */
   async execute(now = new Date()): Promise<boolean> {
     const items = await this.fundamentalsGateway.fetchAll()
@@ -60,9 +62,7 @@ export class SyncFundamentalsUseCase {
         return {
           ...item,
           fetchedAt: now,
-          profitCagr: old?.profitCagr ?? null,
-          profitCagrYears: old?.profitCagrYears ?? null,
-          profitCagrUpdatedAt: old?.profitCagrUpdatedAt ?? null
+          ...earningsOf(old)
         }
       })
     )
@@ -72,10 +72,10 @@ export class SyncFundamentalsUseCase {
   }
 
   /**
-   * Calcula o CAGR do lucro (Yahoo, uma chamada por empresa) das ações com
+   * Calcula o CAGR e a qualidade do lucro (Yahoo, uma chamada por empresa) das ações com
    * liquidez mínima e das usadas no catálogo (carteira, wishlist, alertas),
    * só onde o valor não existe ou passou de 7 dias. Ações da mesma empresa
-   * (PETR3/PETR4, TAEE3/TAEE11) compartilham o lucro e recebem o mesmo CAGR.
+   * (PETR3/PETR4, TAEE3/TAEE11) compartilham os resultados.
    */
   async syncProfitGrowth(now = new Date()): Promise<number> {
     if (this.isSyncingProfitGrowth) {
@@ -108,22 +108,23 @@ export class SyncFundamentalsUseCase {
         const [reference] = [...group].sort(
           (a, b) => (b.avgDailyLiquidity ?? 0) - (a.avgDailyLiquidity ?? 0)
         )
-        const series = await this.profitHistoryGateway.fetchAnnualNetIncome(
+        const history = await this.profitHistoryGateway.fetchProfitHistory(
           reference.ticker
         )
 
         // Falha do provider: tenta de novo na próxima execução
-        if (series) {
-          const growth = calcProfitCagr(series)
+        if (history) {
+          const growth = calcProfitCagr(history.annualNetIncome)
 
-          await this.repository.updateProfitGrowth(
+          await this.repository.updateEarnings(
             records
               .filter((record) => companyOf(record.ticker) === root)
               .map((record) => record.ticker),
             {
               profitCagr: growth?.cagr ?? null,
               profitCagrYears: growth?.years ?? null,
-              profitCagrUpdatedAt: now
+              profitCagrUpdatedAt: now,
+              ...calcEarningsQuality(history)
             }
           )
           updated++
@@ -185,6 +186,20 @@ export class SyncFundamentalsUseCase {
     return this.requestDelayMs > 0
       ? new Promise((resolve) => setTimeout(resolve, this.requestDelayMs))
       : Promise.resolve()
+  }
+}
+
+/** O que vem dos resultados no Yahoo, para atravessar a troca do snapshot */
+function earningsOf(record?: StockFundamentalsRecord): StockEarnings {
+  return {
+    profitCagr: record?.profitCagr ?? null,
+    profitCagrYears: record?.profitCagrYears ?? null,
+    profitCagrUpdatedAt: record?.profitCagrUpdatedAt ?? null,
+    earningsYear: record?.earningsYear ?? null,
+    payoutRatio: record?.payoutRatio ?? null,
+    cashConversion: record?.cashConversion ?? null,
+    profitConcentration: record?.profitConcentration ?? null,
+    profitConcentrationQuarter: record?.profitConcentrationQuarter ?? null
   }
 }
 

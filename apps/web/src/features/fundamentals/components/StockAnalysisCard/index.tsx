@@ -15,6 +15,7 @@ import {
   VERDICT_INFO,
   WARNING_CLASS
 } from '../../utils'
+import { ComplementaryIndicators } from '../ComplementaryIndicators'
 import { ExternalAnalysisLinks } from '../ExternalAnalysisLinks'
 import { StockInsightSection } from '../StockInsightSection'
 
@@ -104,10 +105,12 @@ export function StockAnalysisCard({
         <span>Dados de {formatFetchedAt(analysis.fetchedAt)}</span>
       </div>
 
+      <ComplementaryIndicators indicators={analysis.complementary ?? []} />
+
       <p className="text-[10px] text-muted-foreground leading-snug">
-        Análise quantitativa (indicadores do Fundamentus; crescimento do lucro
-        do Yahoo Finance). Antes de investir, avalie também o negócio: setor,
-        gestão, riscos e perspectivas.
+        Análise quantitativa (indicadores do Fundamentus; crescimento do lucro,
+        payout, caixa e trimestres do Yahoo Finance). Antes de investir, avalie
+        também o negócio: setor, gestão, riscos e perspectivas.
       </p>
 
       <ExternalAnalysisLinks ticker={analysis.ticker} />

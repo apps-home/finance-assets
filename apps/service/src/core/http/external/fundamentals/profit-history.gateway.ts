@@ -5,12 +5,31 @@ export interface AnnualNetIncome {
   netIncome: number
 }
 
+export interface AnnualAmount {
+  year: number
+  amount: number
+}
+
+export interface QuarterlyNetIncome {
+  /** Último dia do trimestre (AAAA-MM-DD) */
+  date: string
+  netIncome: number
+}
+
+/** Resultados de uma empresa, do mais antigo para o mais novo */
+export interface ProfitHistory {
+  annualNetIncome: AnnualNetIncome[]
+  annualFreeCashFlow: AnnualAmount[]
+  /** Proventos pagos em dinheiro no ano (valor positivo) */
+  annualDividendsPaid: AnnualAmount[]
+  /** Pode ter trimestres faltando no meio */
+  quarterlyNetIncome: QuarterlyNetIncome[]
+}
+
 export abstract class ProfitHistoryGateway {
   /**
-   * Lucro líquido anual de uma ação da B3, do mais antigo para o mais novo.
-   * `null` quando o provider falha; lista vazia quando não há dados.
+   * Resultados de uma ação da B3. `null` quando o provider falha; listas
+   * vazias quando não há dados.
    */
-  abstract fetchAnnualNetIncome(
-    ticker: string
-  ): Promise<AnnualNetIncome[] | null>
+  abstract fetchProfitHistory(ticker: string): Promise<ProfitHistory | null>
 }

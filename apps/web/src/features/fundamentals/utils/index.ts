@@ -1,6 +1,7 @@
 import { CheckCircle2, CircleDashed, CircleMinus, XCircle } from 'lucide-react'
 
 import type {
+  ComplementaryIndicator,
   IndicatorResult,
   IndicatorStatus,
   ScreeningVerdict
@@ -67,12 +68,22 @@ export function formatIndicator(indicator: IndicatorResult): string {
     return '—'
   }
 
-  const value = indicator.value.toLocaleString('pt-BR', {
+  return formatValue(indicator.value, PERCENT_KEYS.has(indicator.key))
+}
+
+export function formatComplementary(indicator: ComplementaryIndicator): string {
+  return indicator.value === null
+    ? '—'
+    : formatValue(indicator.value, indicator.unit === 'PERCENT')
+}
+
+function formatValue(value: number, isPercent: boolean): string {
+  const formatted = value.toLocaleString('pt-BR', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
   })
 
-  return PERCENT_KEYS.has(indicator.key) ? `${value}%` : value
+  return isPercent ? `${formatted}%` : formatted
 }
 
 /** Liquidez em reais, abreviada (ex.: R$ 12,3 mi) */

@@ -9,6 +9,15 @@ export interface MarketFundamentalsData {
   netMargin: number | null
   netDebtToEbit: number | null
   avgDailyLiquidity: number | null
+  /** P/VP */
+  priceToBook: number | null
+  evToEbitda: number | null
+  /** ROIC em % */
+  returnOnInvestedCapital: number | null
+  /** Ativo circulante / passivo circulante */
+  currentRatio: number | null
+  /** Crescimento anual da receita nos últimos 5 anos, em % */
+  revenueGrowth: number | null
 }
 
 export abstract class FundamentalsDataGateway {

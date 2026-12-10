@@ -20,7 +20,7 @@ describe('parseFundamentusHtml', () => {
   })
 
   it('should map the columns and the Brazilian number format', () => {
-    expect(stock('PETR4')).toEqual({
+    expect(stock('PETR4')).toMatchObject({
       ticker: 'PETR4',
       companyName: 'PETROBRAS',
       price: 40.59,
@@ -30,6 +30,37 @@ describe('parseFundamentusHtml', () => {
       netMargin: 23.85,
       netDebtToEbit: 1.14,
       avgDailyLiquidity: 2_535_350_000
+    })
+  })
+
+  it('should read the complementary columns', () => {
+    const wege = stock('WEGE3')
+
+    for (const key of [
+      'priceToBook',
+      'evToEbitda',
+      'returnOnInvestedCapital',
+      'currentRatio',
+      'revenueGrowth'
+    ] as const) {
+      expect(wege?.[key], key).toBeGreaterThan(0)
+    }
+
+    expect(stock('MGLU3')?.priceToBook).toBe(0.61)
+    expect(stock('BBAS3')).toMatchObject({
+      evToEbitda: null,
+      returnOnInvestedCapital: null,
+      currentRatio: null
+    })
+  })
+
+  it('should keep the stocks when a complementary column disappears', () => {
+    const rows = parseFundamentusHtml(HTML.replace('>ROIC<', '>Outro<'))
+
+    expect(rows).toHaveLength(6)
+    expect(rows.find((item) => item.ticker === 'WEGE3')).toMatchObject({
+      returnOnInvestedCapital: null,
+      returnOnEquity: expect.any(Number)
     })
   })
 

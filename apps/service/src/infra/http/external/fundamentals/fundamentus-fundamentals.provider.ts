@@ -7,8 +7,8 @@ import {
   type MarketFundamentalsData
 } from '@/core/http/external/fundamentals/fundamentals-data.gateway'
 
-/** Colunas usadas da tabela `#resultado`, pelo texto do cabeçalho */
-const COLUMNS = {
+/** Colunas obrigatórias da tabela `#resultado`, pelo texto do cabeçalho */
+const REQUIRED_COLUMNS = {
   ticker: 'Papel',
   price: 'Cotação',
   priceEarnings: 'P/L',
@@ -19,6 +19,17 @@ const COLUMNS = {
   returnOnEquity: 'ROE',
   avgDailyLiquidity: 'Liq.2meses'
 } as const
+
+/** Colunas complementares: se sumirem da página, só elas ficam sem dado */
+const OPTIONAL_COLUMNS = {
+  priceToBook: 'P/VP',
+  evToEbitda: 'EV/EBITDA',
+  returnOnInvestedCapital: 'ROIC',
+  currentRatio: 'Liq. Corr.',
+  revenueGrowth: 'Cresc. Rec.5a'
+} as const
+
+const COLUMNS = { ...REQUIRED_COLUMNS, ...OPTIONAL_COLUMNS }
 
 /**
  * Fundamentus (`/resultado.php`), gratuito e sem chave: uma página com a
@@ -81,7 +92,11 @@ export function parseFundamentusHtml(html: string): MarketFundamentalsData[] {
     Object.entries(COLUMNS).map(([key, label]) => [key, headers.indexOf(label)])
   ) as Record<keyof typeof COLUMNS, number>
 
-  if (Object.values(index).some((position) => position < 0)) {
+  const required = Object.keys(
+    REQUIRED_COLUMNS
+  ) as (keyof typeof REQUIRED_COLUMNS)[]
+
+  if (required.some((key) => index[key] < 0)) {
     return []
   }
 
@@ -111,7 +126,12 @@ export function parseFundamentusHtml(html: string): MarketFundamentalsData[] {
       returnOnEquity: nonZero(value('returnOnEquity')),
       netMargin: nonZero(value('netMargin')),
       netDebtToEbit: netDebtToEbit(value('evToEbit'), value('priceToEbit')),
-      avgDailyLiquidity: value('avgDailyLiquidity')
+      avgDailyLiquidity: value('avgDailyLiquidity'),
+      priceToBook: nonZero(value('priceToBook')),
+      evToEbitda: nonZero(value('evToEbitda')),
+      returnOnInvestedCapital: nonZero(value('returnOnInvestedCapital')),
+      currentRatio: nonZero(value('currentRatio')),
+      revenueGrowth: nonZero(value('revenueGrowth'))
     })
   }
 

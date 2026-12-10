@@ -1,5 +1,5 @@
 import type {
-  ProfitGrowthUpdate,
+  StockEarnings,
   StockFundamentalsRecord,
   StockFundamentalsRepository
 } from '@/modules/fundamentals/domain/stock-fundamentals.repository'
@@ -13,10 +13,7 @@ export class InMemoryStockFundamentalsRepository
     this.items = records.map((record) => ({ ...record }))
   }
 
-  async updateProfitGrowth(
-    tickers: string[],
-    data: ProfitGrowthUpdate
-  ): Promise<void> {
+  async updateEarnings(tickers: string[], data: StockEarnings): Promise<void> {
     this.items = this.items.map((item) =>
       tickers.includes(item.ticker) ? { ...item, ...data } : item
     )

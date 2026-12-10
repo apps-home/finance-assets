@@ -7,6 +7,7 @@ import {
   AgentUnavailableError
 } from '@/core/http/external/agent/agent-run.gateway'
 
+import { buildComplementaryIndicators } from '../../domain/complementary-indicators'
 import {
   buildInsightInput,
   INSIGHT_INSTRUCTIONS
@@ -64,7 +65,8 @@ export class StartStockInsightRunUseCase {
             ...record,
             // Fixa entre tentativas: o agente recusa a mesma chave com outro texto
             requestedAt: insight.requestedAt,
-            screening: screenStock(record)
+            screening: screenStock(record),
+            complementary: buildComplementaryIndicators(record)
           })
         })
 

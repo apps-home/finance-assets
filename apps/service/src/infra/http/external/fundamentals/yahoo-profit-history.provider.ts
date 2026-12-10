@@ -3,18 +3,29 @@ import { Injectable, Logger } from '@nestjs/common'
 import { firstValueFrom } from 'rxjs'
 
 import {
-  type AnnualNetIncome,
+  type AnnualAmount,
+  type ProfitHistory,
   ProfitHistoryGateway
 } from '@/core/http/external/fundamentals/profit-history.gateway'
 
+const SERIES = [
+  'annualNetIncome',
+  'annualFreeCashFlow',
+  'annualCashDividendsPaid',
+  'quarterlyNetIncome'
+] as const
+
+type SeriesName = (typeof SERIES)[number]
+
+type YahooSeries = Array<{
+  asOfDate?: string
+  reportedValue?: { raw?: number }
+} | null>
+
+/** Cada item de `result` traz uma das séries pedidas, em qualquer ordem */
 interface YahooTimeseriesResponse {
   timeseries?: {
-    result?: Array<{
-      annualNetIncome?: Array<{
-        asOfDate?: string
-        reportedValue?: { raw?: number }
-      } | null>
-    }> | null
+    result?: Array<Partial<Record<SeriesName, YahooSeries>>> | null
   }
 }
 
@@ -22,8 +33,9 @@ interface YahooTimeseriesResponse {
 const PERIOD_START = 1_262_304_000
 
 /**
- * Yahoo Finance (`/ws/fundamentals-timeseries`), gratuito e sem chave: lucro
- * líquido anual dos últimos exercícios (em geral 4), usado no CAGR do lucro.
+ * Yahoo Finance (`/ws/fundamentals-timeseries`), gratuito e sem chave: lucro,
+ * caixa livre e proventos pagos dos últimos exercícios (em geral 4) e lucro dos
+ * últimos trimestres (em geral 5), numa chamada só.
  */
 @Injectable()
 export class YahooProfitHistoryProvider implements ProfitHistoryGateway {
@@ -33,16 +45,14 @@ export class YahooProfitHistoryProvider implements ProfitHistoryGateway {
 
   constructor(private readonly httpService: HttpService) {}
 
-  async fetchAnnualNetIncome(
-    ticker: string
-  ): Promise<AnnualNetIncome[] | null> {
+  async fetchProfitHistory(ticker: string): Promise<ProfitHistory | null> {
     try {
       const { data } = await firstValueFrom(
         this.httpService.get<YahooTimeseriesResponse>(
           `${this.baseUrl}/${encodeURIComponent(`${ticker}.SA`)}`,
           {
             params: {
-              type: 'annualNetIncome',
+              type: SERIES.join(','),
               period1: PERIOD_START,
               period2: Math.floor(Date.now() / 1000)
             },
@@ -52,10 +62,10 @@ export class YahooProfitHistoryProvider implements ProfitHistoryGateway {
         )
       )
 
-      return parseYahooAnnualNetIncome(data)
+      return parseYahooProfitHistory(data)
     } catch (error) {
       this.logger.error(
-        `Failed to fetch annual net income from Yahoo for ticker: ${ticker}`,
+        `Failed to fetch the profit history from Yahoo for ticker: ${ticker}`,
         error instanceof Error ? error.message : error
       )
       return null
@@ -63,22 +73,57 @@ export class YahooProfitHistoryProvider implements ProfitHistoryGateway {
   }
 }
 
-export function parseYahooAnnualNetIncome(
+export function parseYahooProfitHistory(
   data: YahooTimeseriesResponse
-): AnnualNetIncome[] {
-  const series = data?.timeseries?.result?.[0]?.annualNetIncome ?? []
-  const byYear = new Map<number, number>()
+): ProfitHistory {
+  return {
+    annualNetIncome: readAnnual(data, 'annualNetIncome').map(
+      ({ year, amount }) => ({ year, netIncome: amount })
+    ),
+    annualFreeCashFlow: readAnnual(data, 'annualFreeCashFlow'),
+    // O Yahoo traz a saída de caixa com sinal negativo
+    annualDividendsPaid: readAnnual(data, 'annualCashDividendsPaid').map(
+      ({ year, amount }) => ({ year, amount: Math.abs(amount) })
+    ),
+    quarterlyNetIncome: readSeries(data, 'quarterlyNetIncome').map(
+      ({ date, amount }) => ({ date, netIncome: amount })
+    )
+  }
+}
+
+function readSeries(
+  data: YahooTimeseriesResponse,
+  name: SeriesName
+): Array<{ date: string; amount: number }> {
+  const series =
+    data?.timeseries?.result?.find((item) => item[name])?.[name] ?? []
+  const byDate = new Map<string, number>()
 
   for (const item of series) {
-    const year = Number(item?.asOfDate?.slice(0, 4))
-    const netIncome = item?.reportedValue?.raw
+    const date = item?.asOfDate
+    const amount = item?.reportedValue?.raw
 
-    if (!Number.isInteger(year) || typeof netIncome !== 'number') continue
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue
+    if (typeof amount !== 'number') continue
 
-    byYear.set(year, netIncome)
+    byDate.set(date, amount)
   }
 
-  return [...byYear.entries()]
-    .sort(([a], [b]) => a - b)
-    .map(([year, netIncome]) => ({ year, netIncome }))
+  return [...byDate.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, amount]) => ({ date, amount }))
+}
+
+function readAnnual(
+  data: YahooTimeseriesResponse,
+  name: SeriesName
+): AnnualAmount[] {
+  const byYear = new Map(
+    readSeries(data, name).map(({ date, amount }) => [
+      Number(date.slice(0, 4)),
+      amount
+    ])
+  )
+
+  return [...byYear.entries()].map(([year, amount]) => ({ year, amount }))
 }

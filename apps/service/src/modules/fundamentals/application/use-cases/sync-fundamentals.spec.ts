@@ -7,7 +7,10 @@ import type {
   FundamentalsDataGateway,
   MarketFundamentalsData
 } from '@/core/http/external/fundamentals/fundamentals-data.gateway'
-import type { ProfitHistoryGateway } from '@/core/http/external/fundamentals/profit-history.gateway'
+import type {
+  ProfitHistory,
+  ProfitHistoryGateway
+} from '@/core/http/external/fundamentals/profit-history.gateway'
 import { CategoryType } from '@/modules/assets/categories/domain/category.entity'
 import { MarketAsset } from '@/modules/assets/market-asset/domain/market-asset.entity'
 
@@ -30,31 +33,48 @@ function marketData(
     returnOnEquity: 18,
     netMargin: 15,
     netDebtToEbit: 1,
-    avgDailyLiquidity
+    avgDailyLiquidity,
+    priceToBook: 1.4,
+    evToEbitda: 5,
+    returnOnInvestedCapital: 16,
+    currentRatio: 1.8,
+    revenueGrowth: 11
   }
 }
 
-const GROWING = [
-  { year: 2023, netIncome: 100 },
-  { year: 2025, netIncome: 121 }
-]
+const GROWING: ProfitHistory = {
+  annualNetIncome: [
+    { year: 2023, netIncome: 100 },
+    { year: 2025, netIncome: 121 }
+  ],
+  annualFreeCashFlow: [{ year: 2025, amount: 60.5 }],
+  annualDividendsPaid: [{ year: 2025, amount: 36.3 }],
+  quarterlyNetIncome: []
+}
+
+const EMPTY: ProfitHistory = {
+  annualNetIncome: [],
+  annualFreeCashFlow: [],
+  annualDividendsPaid: [],
+  quarterlyNetIncome: []
+}
 
 describe('SyncFundamentalsUseCase', () => {
   let repository: InMemoryStockFundamentalsRepository
   let marketAssetRepository: InMemoryMarketAssetRepository
   let fetchAll: ReturnType<typeof vi.fn>
-  let fetchAnnualNetIncome: ReturnType<typeof vi.fn>
+  let fetchProfitHistory: ReturnType<typeof vi.fn>
   let sut: SyncFundamentalsUseCase
 
   beforeEach(() => {
     repository = new InMemoryStockFundamentalsRepository()
     marketAssetRepository = new InMemoryMarketAssetRepository()
     fetchAll = vi.fn(async () => [marketData('WEGE3'), marketData('ITSA4')])
-    fetchAnnualNetIncome = vi.fn(async () => GROWING)
+    fetchProfitHistory = vi.fn(async () => GROWING)
     sut = new SyncFundamentalsUseCase(
       repository,
       { fetchAll } as unknown as FundamentalsDataGateway,
-      { fetchAnnualNetIncome } as unknown as ProfitHistoryGateway,
+      { fetchProfitHistory } as unknown as ProfitHistoryGateway,
       marketAssetRepository
     )
     sut.requestDelayMs = 0
@@ -74,14 +94,16 @@ describe('SyncFundamentalsUseCase', () => {
       expect(repository.items[0].fetchedAt).toEqual(new Date(NOW))
     })
 
-    it('should keep the profit growth already calculated', async () => {
+    it('should keep what was calculated from the earnings', async () => {
       const updatedAt = new Date(NOW - DAY)
       repository.items.push(
         makeStockFundamentals({
           ticker: 'WEGE3',
           profitCagr: 14.86,
           profitCagrYears: 3,
-          profitCagrUpdatedAt: updatedAt
+          profitCagrUpdatedAt: updatedAt,
+          payoutRatio: 40,
+          profitConcentrationQuarter: '2T26'
         })
       )
 
@@ -91,12 +113,15 @@ describe('SyncFundamentalsUseCase', () => {
         ticker: 'WEGE3',
         profitCagr: 14.86,
         profitCagrYears: 3,
-        profitCagrUpdatedAt: updatedAt
+        profitCagrUpdatedAt: updatedAt,
+        payoutRatio: 40,
+        profitConcentrationQuarter: '2T26'
       })
       expect(repository.items[1]).toMatchObject({
         ticker: 'ITSA4',
         profitCagr: null,
-        profitCagrUpdatedAt: null
+        profitCagrUpdatedAt: null,
+        payoutRatio: null
       })
     })
 
@@ -133,11 +158,15 @@ describe('SyncFundamentalsUseCase', () => {
       const updated = await sut.syncProfitGrowth(new Date(NOW))
 
       expect(updated).toBe(1)
-      expect(fetchAnnualNetIncome).toHaveBeenCalledWith('WEGE3')
+      expect(fetchProfitHistory).toHaveBeenCalledWith('WEGE3')
       expect(repository.items[0]).toMatchObject({
         profitCagr: 10,
         profitCagrYears: 2,
-        profitCagrUpdatedAt: new Date(NOW)
+        profitCagrUpdatedAt: new Date(NOW),
+        earningsYear: 2025,
+        payoutRatio: 30,
+        cashConversion: 50,
+        profitConcentration: null
       })
     })
 
@@ -147,8 +176,8 @@ describe('SyncFundamentalsUseCase', () => {
 
       await sut.syncProfitGrowth(new Date(NOW))
 
-      expect(fetchAnnualNetIncome).toHaveBeenCalledTimes(1)
-      expect(fetchAnnualNetIncome).toHaveBeenCalledWith('PETR4')
+      expect(fetchProfitHistory).toHaveBeenCalledTimes(1)
+      expect(fetchProfitHistory).toHaveBeenCalledWith('PETR4')
       expect(repository.items.map((item) => item.profitCagr)).toEqual([10, 10])
     })
 
@@ -165,8 +194,8 @@ describe('SyncFundamentalsUseCase', () => {
 
       await sut.syncProfitGrowth(new Date(NOW))
 
-      expect(fetchAnnualNetIncome).toHaveBeenCalledTimes(1)
-      expect(fetchAnnualNetIncome).toHaveBeenCalledWith('MINE3')
+      expect(fetchProfitHistory).toHaveBeenCalledTimes(1)
+      expect(fetchProfitHistory).toHaveBeenCalledWith('MINE3')
     })
 
     it('should refresh only values older than 7 days', async () => {
@@ -175,13 +204,13 @@ describe('SyncFundamentalsUseCase', () => {
 
       await sut.syncProfitGrowth(new Date(NOW))
 
-      expect(fetchAnnualNetIncome).toHaveBeenCalledTimes(1)
-      expect(fetchAnnualNetIncome).toHaveBeenCalledWith('OLDD3')
+      expect(fetchProfitHistory).toHaveBeenCalledTimes(1)
+      expect(fetchProfitHistory).toHaveBeenCalledWith('OLDD3')
     })
 
     it('should mark a company without a meaningful growth', async () => {
       seed('LOSS3')
-      fetchAnnualNetIncome.mockResolvedValue([])
+      fetchProfitHistory.mockResolvedValue(EMPTY)
 
       await sut.syncProfitGrowth(new Date(NOW))
 
@@ -193,7 +222,7 @@ describe('SyncFundamentalsUseCase', () => {
 
     it('should retry later when the provider fails', async () => {
       seed('WEGE3')
-      fetchAnnualNetIncome.mockResolvedValue(null)
+      fetchProfitHistory.mockResolvedValue(null)
 
       const updated = await sut.syncProfitGrowth(new Date(NOW))
 
