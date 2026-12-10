@@ -17,6 +17,7 @@ describe('buildInsightInput', () => {
 
     const input = buildInsightInput({
       ...record,
+      requestedAt: new Date('2026-12-09T20:30:00Z'),
       screening: screenStock(record)
     })
 
@@ -31,6 +32,29 @@ describe('buildInsightInput', () => {
     )
     expect(input).toContain('Liquidez média diária (2 meses)')
   })
+
+  it.each([
+    ['2026-12-09T20:30:00Z', '2026-12-09', '3T26', '2025-12-09'],
+    ['2026-02-10T15:00:00Z', '2026-02-10', '4T25', '2025-02-10'],
+    // Ainda é 31/03 em São Paulo
+    ['2026-04-01T01:00:00Z', '2026-03-31', '4T25', '2025-03-31'],
+    ['2026-04-01T12:00:00Z', '2026-04-01', '1T26', '2025-04-01']
+  ])(
+    'should anchor the research on the request date (%s)',
+    (requestedAt, today, quarter, newsSince) => {
+      const record = makeStockFundamentals({ ticker: 'TOTS3' })
+
+      const input = buildInsightInput({
+        ...record,
+        requestedAt: new Date(requestedAt),
+        screening: screenStock(record)
+      })
+
+      expect(input).toContain(`Hoje é ${today}.`)
+      expect(input).toContain(`O último trimestre encerrado é o ${quarter}:`)
+      expect(input).toContain(`Data limite das notícias: ${newsSince}.`)
+    }
+  )
 
   it('should keep the instructions free of buy or sell recommendations', () => {
     expect(INSIGHT_INSTRUCTIONS).toContain('Não faça recomendação de compra')

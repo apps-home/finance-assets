@@ -62,6 +62,8 @@ export class StartStockInsightRunUseCase {
           instructions: INSIGHT_INSTRUCTIONS,
           input: buildInsightInput({
             ...record,
+            // Fixa entre tentativas: o agente recusa a mesma chave com outro texto
+            requestedAt: insight.requestedAt,
             screening: screenStock(record)
           })
         })
