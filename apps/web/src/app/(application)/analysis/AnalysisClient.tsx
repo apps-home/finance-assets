@@ -6,14 +6,29 @@ import { parseAsStringLiteral, useQueryState } from 'nuqs'
 
 import { FiiAnalysisPanel } from './FiiAnalysisPanel'
 import { StockAnalysisPanel } from './StockAnalysisPanel'
+import { UsAnalysisPanel } from './UsAnalysisPanel'
 
-const CLASSES = ['acoes', 'fiis'] as const
+const CLASSES = ['acoes', 'fiis', 'us'] as const
+
+const TITLES: Record<(typeof CLASSES)[number], string> = {
+  acoes: 'Análise de Ações',
+  fiis: 'Análise de FIIs',
+  us: 'Análise de Ações US'
+}
+
+const PANELS: Record<(typeof CLASSES)[number], () => React.ReactNode> = {
+  acoes: StockAnalysisPanel,
+  fiis: FiiAnalysisPanel,
+  us: UsAnalysisPanel
+}
 
 export default function AnalysisClient() {
   const [assetClass, setAssetClass] = useQueryState(
     'classe',
     parseAsStringLiteral(CLASSES).withDefault('acoes')
   )
+
+  const Panel = PANELS[assetClass]
 
   return (
     <div
@@ -27,7 +42,7 @@ export default function AnalysisClient() {
               <ScanSearch className="size-8 text-primary" />
             </div>
             <h1 className="font-bold text-2xl text-foreground sm:text-3xl">
-              {assetClass === 'fiis' ? 'Análise de FIIs' : 'Análise de Ações'}
+              {TITLES[assetClass]}
             </h1>
           </div>
 
@@ -44,11 +59,14 @@ export default function AnalysisClient() {
               <TabsTrigger value="fiis" className="cursor-pointer text-xs">
                 FIIs
               </TabsTrigger>
+              <TabsTrigger value="us" className="cursor-pointer text-xs">
+                Ações US
+              </TabsTrigger>
             </TabsList>
           </Tabs>
         </div>
 
-        {assetClass === 'fiis' ? <FiiAnalysisPanel /> : <StockAnalysisPanel />}
+        <Panel />
       </div>
     </div>
   )

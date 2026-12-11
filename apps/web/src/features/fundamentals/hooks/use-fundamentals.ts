@@ -11,6 +11,8 @@ import {
   getScreener,
   getStockAnalysis,
   getStockInsight,
+  getUsPortfolioAnalysis,
+  getUsStockAnalysis,
   requestStockInsight
 } from '../api'
 import type {
@@ -99,6 +101,36 @@ export function useFiiPortfolioItemAnalysis(
   id: string
 ) {
   const query = useFiiPortfolioAnalysis()
+
+  return query.data?.items.find(
+    (item) => item.source === source && item.id === id
+  )?.analysis
+}
+
+export function useUsPortfolioAnalysis() {
+  return useQuery({
+    queryKey: [FUNDAMENTALS_QUERY_KEY, 'us-portfolio'],
+    queryFn: getUsPortfolioAnalysis,
+    placeholderData: (prev) => prev
+  })
+}
+
+export function useUsStockAnalysis(ticker: string | null | undefined) {
+  return useQuery({
+    queryKey: [FUNDAMENTALS_QUERY_KEY, 'us', ticker],
+    queryFn: () => getUsStockAnalysis(ticker as string),
+    enabled: !!ticker,
+    staleTime: STALE_TIME_MS,
+    retry: false
+  })
+}
+
+/** Análise de uma ação US da carteira/wishlist, lida da análise da carteira */
+export function useUsPortfolioItemAnalysis(
+  source: PortfolioAnalysisSource,
+  id: string
+) {
+  const query = useUsPortfolioAnalysis()
 
   return query.data?.items.find(
     (item) => item.source === source && item.id === id

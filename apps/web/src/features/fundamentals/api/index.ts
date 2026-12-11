@@ -9,7 +9,9 @@ import type {
   Screener,
   ScreenerParams,
   StockAnalysis,
-  StockInsightState
+  StockInsightState,
+  UsPortfolioAnalysis,
+  UsStockAnalysis
 } from './types'
 
 const BASE_URL = '/fundamentals'
@@ -70,6 +72,20 @@ export async function getFiiScreener(
 
 export function getFiiAnalysis(ticker: string): Promise<FiiAnalysis | null> {
   return getOrNull(`${BASE_URL}/fiis/${encodeURIComponent(ticker)}`)
+}
+
+/** Ações US da carteira e da wishlist com os filtros dos EUA */
+export async function getUsPortfolioAnalysis(): Promise<UsPortfolioAnalysis> {
+  const response = await apiClient.get<UsPortfolioAnalysis>(
+    `${BASE_URL}/us/portfolio`
+  )
+  return response.data
+}
+
+export function getUsStockAnalysis(
+  ticker: string
+): Promise<UsStockAnalysis | null> {
+  return getOrNull(`${BASE_URL}/us/${encodeURIComponent(ticker)}`)
 }
 
 /** Análise qualitativa (IA) do ticker: pronta, em andamento e última falha */

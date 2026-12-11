@@ -27,5 +27,5 @@ export default function AnalysisPage() {
 export const metadata: Metadata = {
   title: 'Finance Assets | Análise de Ativos',
   description:
-    'Avalie suas ações BR e FIIs, os da wishlist e os da bolsa com filtros fundamentalistas'
+    'Avalie suas ações BR e US e seus FIIs com filtros fundamentalistas'
 }

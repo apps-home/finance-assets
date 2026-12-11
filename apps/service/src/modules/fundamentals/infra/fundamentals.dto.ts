@@ -13,9 +13,15 @@ import {
 } from 'class-validator'
 
 import { FII_KINDS, type FiiKind } from '../domain/fii-kind'
+import { US_TICKER_PATTERN } from '../domain/us-ticker'
 
 /** Ticker da B3: 4 letras + 1 ou 2 dígitos (ex.: WEGE3, HGLG11) */
 export const B3_TICKER_PATTERN = /^[A-Za-z]{4}\d{1,2}$/
+
+export class UsTickerParamDTO {
+  @Matches(US_TICKER_PATTERN, { message: 'Ticker inválido' })
+  ticker: string
+}
 
 export class TickerParamDTO {
   @Matches(B3_TICKER_PATTERN, { message: 'Ticker inválido' })

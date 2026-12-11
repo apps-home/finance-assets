@@ -20,7 +20,8 @@ import {
 } from '@/features/categories/utils'
 import {
   FiiPortfolioScoreBadge,
-  PortfolioScoreBadge
+  PortfolioScoreBadge,
+  UsPortfolioScoreBadge
 } from '@/features/fundamentals/components/AnalysisScoreBadge'
 import { formatCurrency } from '@/shared/utils/format-currency'
 import { formatQuantity } from '@/shared/utils/format-number'
@@ -108,6 +109,9 @@ export function AssetTableRow({
             )}
             {asset.isActive && catType === CategoryType.FII && (
               <FiiPortfolioScoreBadge source="ASSET" id={asset.id} />
+            )}
+            {asset.isActive && catType === CategoryType.VARIABLE_US && (
+              <UsPortfolioScoreBadge source="ASSET" id={asset.id} />
             )}
             {!asset.isActive && (
               <Badge

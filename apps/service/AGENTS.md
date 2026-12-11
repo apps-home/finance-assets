@@ -52,6 +52,7 @@ O schema é dividido em dois namespaces PostgreSQL: `better-auth` (autenticaçã
 | `price_alerts` | Alerta de preço de um ativo **ou** de um item da wishlist (`CHECK` exige exatamente um). Campos: `id`, `userId`, `marketAssetId` (ticker vigiado, fixado na criação), `assetId?`, `wishlistId?`, `targetPrice` (na moeda da categoria da origem), `direction` (`PriceAlertDirection`: `ABOVE`\|`BELOW`), `status` (`PriceAlertStatus`: `ARMED`\|`TRIGGERED`), `lastTriggeredAt`, `lastTriggeredPrice`, `triggerCount`. Excluir a origem exclui os alertas. |
 
 | `stock_fundamentals` | Snapshot global (sem usuário) dos indicadores fundamentalistas das ações da B3, um registro por ticker, trocado a cada sync. Campos: `ticker` (único), `companyName`, `price`, `dividendYield`, `priceEarnings`, `returnOnEquity`, `netMargin`, `netDebtToEbit`, `avgDailyLiquidity`, `priceToBook`, `evToEbitda`, `returnOnInvestedCapital`, `currentRatio`, `revenueGrowth`, `fetchedAt` (Fundamentus) e `profitCagr`, `profitCagrYears`, `earningsYear`, `payoutRatio`, `cashConversion`, `profitConcentration`, `profitConcentrationQuarter`, `profitCagrUpdatedAt` (Yahoo, mantidos entre syncs). Percentuais em %. |
+| `us_stock_fundamentals` | Fundamentos das ações US em uso (cache global, sem usuário), um registro por ticker. Balanço do Yahoo e preço/valor de mercado da Nasdaq, em dólar; `isEtf` marca ETFs. Só guarda o que não depende do preço: P/L, DY e retorno ao acionista são calculados na leitura. |
 | `fii_fundamentals` | Snapshot global dos indicadores dos FIIs da B3 (Fundamentus), um registro por ticker, trocado a cada sync. Campos: `ticker` (único), `companyName`, `segment`, `price`, `ffoYield`, `dividendYield`, `priceToBook`, `marketCap`, `avgDailyLiquidity`, `propertyCount`, `capRate`, `vacancy`, `fetchedAt`. Percentuais em %. |
 | `stock_insights` | Análise qualitativa de uma ação BR feita pelo Hermes Agent (cache global por ticker). Campos: `ticker`, `status` (`StockInsightStatus`: `PENDING`\|`DONE`\|`FAILED`), `runId` (run no Hermes), `result` (JSON validado), `error`, `requestedByUserId` (só para limite diário e aviso), `fundamentalsFetchedAt`, `requestedAt`, `completedAt`, `expiresAt`. |
 
@@ -234,6 +235,7 @@ Todos exigem `Authorization: Bearer <session token>` e respondem apenas com dado
 | **Performance** | `GET /performance`, `GET /performance/assets` | `from`, `to` (`AAAA-MM`, opcionais); `scope` (`all`|`variable`|`fixed`, padrão `all`) |
 | **Fundamentals** | `GET /fundamentals/portfolio`, `GET /fundamentals/screener`, `GET /fundamentals/:ticker` (ticker B3, ex.: `WEGE3`), `GET/POST /fundamentals/:ticker/insight` (análise qualitativa; body `{ force? }`) | `search`, `minPassed` (0–6), `minLiquidity` (R$, padrão 2,5 mi) em `/screener` |
 | **Fundamentals (FIIs)** | `GET /fundamentals/fiis/portfolio`, `GET /fundamentals/fiis/screener`, `GET /fundamentals/fiis/:ticker` | `search`, `kind` (`BRICK`\|`PAPER`\|`UNKNOWN`), `maxMissed` (0–6, filtros não aprovados), `minLiquidity` (R$, padrão 1 mi) em `/screener` |
+| **Fundamentals (EUA)** | `GET /fundamentals/us/portfolio`, `GET /fundamentals/us/:ticker` (ex.: `AAPL`, `BRK.B`) | — |
 | **Price alerts** | `POST /price-alerts` (body com `assetId` **ou** `wishlistId` e `targetPrice`), `GET /price-alerts`, `DELETE /price-alerts/:id` | `assetId`, `wishlistId` |
 | **Notifications** | `GET /notifications/inbox-session` (credenciais do Inbox do Novu; `{ enabled: false }` sem Novu) | — |
 | **Users** | `GET /users/:id`, `PATCH /users/:id/upload-avatar`, `GET /users/:id/download-avatar` (somente o próprio usuário) | — |
@@ -375,6 +377,17 @@ A wishlist não usa evento: `CreateWishlistUseCase` usa `ResolveMarketAssetWithQ
 - **Ranking:** liquidez diária ≥ R$ 1 mi, ordenado pela **proporção** de filtros aprovados (4/4 empata com 6/6), depois por menos avisos e maior DY. O filtro de nota é `maxMissed`, porque o total muda com o tipo.
 - **Sync:** no mesmo cron das 20h, antes das ações e sem depender delas; `SyncFiiFundamentalsUseCase.ensureFresh` busca na consulta se o snapshot não existe ou passou de 24h (cooldown de 1h).
 - **Web:** `/analysis?classe=fiis` (abas "Meus FIIs" e "Descobrir (B3)"), nota nas tabelas de `/assets` e `/wishlist` e seção "Fundamentos do FII" nos sheets de detalhe. Sem análise qualitativa por IA (só ações).
+
+### Análise de Ações US (`modules/fundamentals`)
+
+Etapa 1 do guia `docs/ANALISE_ACOES_US.md`: só carteira e wishlist, sem ranking.
+
+- **Filtros** (`domain/us-screening.ts`): P/L > 0 e ≤ 25, ROE ≥ 15%, margem líquida ≥ 10%, dívida líquida / EBIT < 3, CAGR do lucro ≥ 5% e retorno ao acionista (dividendos + recompras − emissões, sobre o valor de mercado) ≥ 2%. DY, caixa livre sobre o preço, P/VP, ROIC, payout, caixa livre / lucro e maior trimestre ficam fora da nota. Avisos: ROE > 60%, patrimônio negativo (ROE fica `MISSING`), CAGR > 100%, retorno maior que o caixa livre e setor `Real Estate` (REITs distorcem o P/L). Banco e seguradora (setor `Finance` sem EBIT) não mostram caixa livre.
+- **Cálculo** (`domain/us-ratios.ts`, função pura): usa o dado de 12 meses ou do último trimestre e, sem ele, o do último exercício (a nota do indicador mostra "em 2025"). Dado com mais de 18 meses (30 no anual) é ignorado. Balanço em outra moeda é convertido pelo câmbio do Yahoo (`{MOEDA}USD=X`); sem câmbio, o que depende do preço fica `MISSING`.
+- **Fontes:** `yahoo-us-financials.provider.ts` (`ws/fundamentals-timeseries`, uma chamada por empresa; ETF volta vazio e é confirmado pelo `instrumentType` do `v8/finance/chart`) e `nasdaq-us-quotes.provider.ts` (tabela com todas as ações numa chamada). Nenhuma é API oficial: em falha, o dado gravado continua valendo. **Use `User-Agent: Mozilla/5.0`**: com um de navegador completo o Yahoo responde 429.
+- **Sync** (`SyncUsFundamentalsUseCase`): sob demanda na consulta (balanço com mais de 7 dias, preço com mais de 24h, 350 ms entre empresas, cooldown de 1h depois de falha, uma execução por vez) e no `sync-us-fundamentals.cron.ts`, de segunda a sexta às 21:30 (America/Sao_Paulo), para as ações US em uso (`findAllInUse`).
+- **Símbolos:** gravados com ponto na classe (`BRK.B`, `normalizeUsTicker`); o Yahoo usa `BRK-B` e a Nasdaq, `BRK/B`.
+- **Web:** `/analysis?classe=us`, nota nas tabelas de `/assets` e `/wishlist` e seção nos sheets de detalhe. ETF mostra "Não se aplica". Sem análise por IA.
 
 ### Análise Qualitativa por IA (`modules/fundamentals` + Hermes Agent)
 

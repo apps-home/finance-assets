@@ -8,26 +8,14 @@ import {
   ProfitHistoryGateway
 } from '@/core/http/external/fundamentals/profit-history.gateway'
 
+import { readSeries, type YahooTimeseriesResponse } from './yahoo-timeseries'
+
 const SERIES = [
   'annualNetIncome',
   'annualFreeCashFlow',
   'annualCashDividendsPaid',
   'quarterlyNetIncome'
 ] as const
-
-type SeriesName = (typeof SERIES)[number]
-
-type YahooSeries = Array<{
-  asOfDate?: string
-  reportedValue?: { raw?: number }
-} | null>
-
-/** Cada item de `result` traz uma das séries pedidas, em qualquer ordem */
-interface YahooTimeseriesResponse {
-  timeseries?: {
-    result?: Array<Partial<Record<SeriesName, YahooSeries>>> | null
-  }
-}
 
 /** 2010-01-01: o Yahoo devolve só os últimos ~4 exercícios de qualquer forma */
 const PERIOD_START = 1_262_304_000
@@ -91,32 +79,9 @@ export function parseYahooProfitHistory(
   }
 }
 
-function readSeries(
-  data: YahooTimeseriesResponse,
-  name: SeriesName
-): Array<{ date: string; amount: number }> {
-  const series =
-    data?.timeseries?.result?.find((item) => item[name])?.[name] ?? []
-  const byDate = new Map<string, number>()
-
-  for (const item of series) {
-    const date = item?.asOfDate
-    const amount = item?.reportedValue?.raw
-
-    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue
-    if (typeof amount !== 'number') continue
-
-    byDate.set(date, amount)
-  }
-
-  return [...byDate.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, amount]) => ({ date, amount }))
-}
-
 function readAnnual(
   data: YahooTimeseriesResponse,
-  name: SeriesName
+  name: (typeof SERIES)[number]
 ): AnnualAmount[] {
   const byYear = new Map(
     readSeries(data, name).map(({ date, amount }) => [

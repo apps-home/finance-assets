@@ -1,6 +1,6 @@
 # Análise Fundamentalista de Ações US
 
-> Guia de implementação, ainda **não implementado**. Fontes testadas e filtros simulados em 09/12/2026 com as 220 maiores empresas listadas nos EUA. Segue o que já existe para ações BR e FIIs em `modules/fundamentals`.
+> A **etapa 1 está implementada** (ver `apps/service/AGENTS.md`); a etapa 2 (ranking) não. Fontes testadas e filtros simulados em 09/12/2026 com as 220 maiores empresas listadas nos EUA. Segue o que já existe para ações BR e FIIs em `modules/fundamentals`.
 
 ---
 
@@ -169,21 +169,21 @@ Ações como O e AMT passam pelos mesmos filtros, mas a depreciação dos imóve
 ## 9. Checklist
 
 **Decidir antes**
-- [ ] Limites dos filtros (seção 3). Os mais discutíveis são P/L ≤ 25 e retorno ≥ 2%.
-- [ ] Só a etapa 1 ou já com o ranking.
+- [x] Limites dos filtros (seção 3): os propostos.
+- [x] Só a etapa 1.
 
 **Confirmar com uma chamada**
 - [x] Câmbio do Yahoo para TWD, DKK e EUR.
 - [x] `instrumentType` de um ETF (`ETF`).
 - [x] Valor de mercado da Nasdaq para ADRs: na TSM é o da empresa inteira (US$ 1,77 tri ÷ US$ 341,20 × 5 ações por ADR ≈ 25,9 bi de ações, igual ao balanço).
 - [ ] Endereço da página de ações US no Status Invest.
-- [ ] Se a Nasdaq responde a partir da VM, e não só do computador de casa.
+- [x] Nasdaq e Yahoo respondem a partir da VM (10/12/2026). Com User-Agent de navegador o Yahoo devolve 429: use `Mozilla/5.0`.
 
 **Etapa 1**
-- [ ] Tabela e migration; `pnpm build:db`.
-- [ ] Providers, cálculos, filtros e casos de uso, com specs.
-- [ ] Controller, cron e web.
-- [ ] `AGENTS.md` do service e do lib.
+- [x] Tabela e migration; `pnpm build:db`.
+- [x] Providers, cálculos, filtros e casos de uso, com specs.
+- [x] Controller, cron e web.
+- [x] `AGENTS.md` do service e do lib.
 
 **Colocar no ar**
 - [ ] Commit e push do lib, depois do projeto.

@@ -11,7 +11,8 @@ import { cn } from '@lib/ui/lib/utils'
 import type { PortfolioAnalysisSource, Screening } from '../../api/types'
 import {
   useFiiPortfolioItemAnalysis,
-  usePortfolioItemAnalysis
+  usePortfolioItemAnalysis,
+  useUsPortfolioItemAnalysis
 } from '../../hooks/use-fundamentals'
 import { STATUS_INFO, VERDICT_INFO } from '../../utils'
 
@@ -104,6 +105,23 @@ export function FiiPortfolioScoreBadge({
   const analysis = useFiiPortfolioItemAnalysis(source, id)
 
   if (!analysis) {
+    return null
+  }
+
+  return (
+    <AnalysisScoreBadge screening={analysis.screening} className={className} />
+  )
+}
+
+/** Nota de uma ação US da carteira ou da wishlist (ETF não tem nota) */
+export function UsPortfolioScoreBadge({
+  source,
+  id,
+  className
+}: PortfolioScoreBadgeProps) {
+  const analysis = useUsPortfolioItemAnalysis(source, id)
+
+  if (!analysis || analysis.isEtf) {
     return null
   }
 

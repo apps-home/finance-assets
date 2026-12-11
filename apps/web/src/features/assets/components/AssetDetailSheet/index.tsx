@@ -45,6 +45,7 @@ import {
 } from '@/features/categories/utils'
 import { FiiAnalysisSection } from '@/features/fundamentals/components/FiiAnalysisCard'
 import { StockAnalysisSection } from '@/features/fundamentals/components/StockAnalysisCard'
+import { UsAnalysisSection } from '@/features/fundamentals/components/UsAnalysisCard'
 import { PriceAlertsSection } from '@/features/price-alerts/components/PriceAlertsSection'
 import { AssetTransactions } from '@/features/transactions/components/AssetTransactions'
 import { formatCurrency } from '@/shared/utils/format-currency'
@@ -320,6 +321,19 @@ export function AssetDetailSheet({
                 icon={<ScanSearch className="size-3.5" />}
               >
                 <StockAnalysisSection ticker={asset.ticker} />
+              </Section>
+
+              <Separator />
+            </>
+          )}
+
+          {asset.ticker && catType === CategoryType.VARIABLE_US && (
+            <>
+              <Section
+                title="Fundamentos (6 filtros)"
+                icon={<ScanSearch className="size-3.5" />}
+              >
+                <UsAnalysisSection ticker={asset.ticker} />
               </Section>
 
               <Separator />

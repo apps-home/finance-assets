@@ -156,6 +156,35 @@ export interface FiiScreener {
   items: FiiScreenerItem[]
 }
 
+export type UsIndicatorKey =
+  | 'priceEarnings'
+  | 'returnOnEquity'
+  | 'netMargin'
+  | 'netDebtToEbit'
+  | 'profitCagr'
+  | 'shareholderYield'
+
+export interface UsStockAnalysis {
+  ticker: string
+  companyName: string | null
+  price: number | null
+  fetchedAt: string
+  /** ETF não tem lucro nem balanço: os filtros não se aplicam */
+  isEtf: boolean
+  screening: Screening<UsIndicatorKey>
+  complementary: ComplementaryIndicator<string>[]
+}
+
+export interface UsPortfolioAnalysisItem
+  extends Omit<PortfolioAnalysisItem, 'analysis'> {
+  analysis: UsStockAnalysis | null
+}
+
+export interface UsPortfolioAnalysis {
+  fetchedAt: string | null
+  items: UsPortfolioAnalysisItem[]
+}
+
 export type StockInsightStatus = 'PENDING' | 'DONE' | 'FAILED'
 
 export interface StockInsightResult {

@@ -15,8 +15,8 @@ import {
 interface ScreeningSummaryProps {
   screening: Screening<string>
   fetchedAt: string
-  /** Liquidez mínima do ranking (ex.: "R$ 2,5 mi") */
-  minLiquidityLabel: string
+  /** Liquidez mínima do ranking (ex.: "R$ 2,5 mi"); sem ela, não é exibida */
+  minLiquidityLabel?: string
   className?: string
 }
 
@@ -89,18 +89,20 @@ export function ScreeningSummary({
       </ul>
 
       <div className="flex items-center justify-between gap-2 text-muted-foreground text-xs">
-        <span className="flex items-center gap-1.5">
-          <Droplets
-            className={cn(
-              'size-3.5',
-              screening.liquidityOk === false && STATUS_INFO.FAIL.className
-            )}
-          />
-          Liquidez diária: {formatLiquidity(screening.avgDailyLiquidity)}
-          {screening.liquidityOk === false &&
-            ` (abaixo de ${minLiquidityLabel})`}
-        </span>
-        <span>Dados de {formatFetchedAt(fetchedAt)}</span>
+        {minLiquidityLabel && (
+          <span className="flex items-center gap-1.5">
+            <Droplets
+              className={cn(
+                'size-3.5',
+                screening.liquidityOk === false && STATUS_INFO.FAIL.className
+              )}
+            />
+            Liquidez diária: {formatLiquidity(screening.avgDailyLiquidity)}
+            {screening.liquidityOk === false &&
+              ` (abaixo de ${minLiquidityLabel})`}
+          </span>
+        )}
+        <span className="ml-auto">Dados de {formatFetchedAt(fetchedAt)}</span>
       </div>
     </div>
   )

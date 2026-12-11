@@ -50,6 +50,7 @@ import {
 } from '@/features/categories/utils'
 import { FiiAnalysisSection } from '@/features/fundamentals/components/FiiAnalysisCard'
 import { StockAnalysisSection } from '@/features/fundamentals/components/StockAnalysisCard'
+import { UsAnalysisSection } from '@/features/fundamentals/components/UsAnalysisCard'
 import { PriceAlertsSection } from '@/features/price-alerts/components/PriceAlertsSection'
 import type { WishlistWithCategory } from '@/features/wishlist/api/types'
 import { useWishlistPriceHistory } from '@/features/wishlist/hooks/use-wishlist'
@@ -407,6 +408,19 @@ export function WishlistDetailSheet({
                 icon={<ScanSearch className="size-3.5" />}
               >
                 <StockAnalysisSection ticker={wishlist.ticker} />
+              </Section>
+            </>
+          )}
+
+          {wishlist.ticker && catType === CategoryType.VARIABLE_US && (
+            <>
+              <Separator />
+
+              <Section
+                title="Fundamentos (6 filtros)"
+                icon={<ScanSearch className="size-3.5" />}
+              >
+                <UsAnalysisSection ticker={wishlist.ticker} />
               </Section>
             </>
           )}
