@@ -57,17 +57,7 @@ export function distributeContribution(
     return deficits[index] + (amount - totalDeficit) * byTarget
   })
 
-  const rounded = raw.map((value) => Math.round(value * 100) / 100)
-
-  // Joga a diferença de arredondamento na maior parcela para fechar o total
-  const residue =
-    Math.round(
-      (amount - rounded.reduce((sum, value) => sum + value, 0)) * 100
-    ) / 100
-  if (residue !== 0) {
-    const largest = rounded.indexOf(Math.max(...rounded))
-    rounded[largest] = Math.round((rounded[largest] + residue) * 100) / 100
-  }
+  const rounded = roundToTotal(raw, amount)
 
   return targeted
     .map((item, index) => ({
@@ -77,4 +67,23 @@ export function distributeContribution(
         ((item.balanceInBRL + rounded[index]) / newTotal) * 100
     }))
     .sort((a, b) => b.amount - a.amount)
+}
+
+/**
+ * Arredonda para centavos fechando o total: corta as frações e entrega os
+ * centavos que sobraram a quem perdeu mais no corte (nunca fica negativo).
+ */
+function roundToTotal(values: number[], total: number): number[] {
+  // A folga evita que 0,29 * 100 = 28,999… perca um centavo no corte
+  const cents = values.map((value) => Math.floor(value * 100 + 1e-6))
+  const leftover =
+    Math.round(total * 100) - cents.reduce((sum, value) => sum + value, 0)
+
+  const byLoss = values
+    .map((value, index) => ({ index, loss: value * 100 - cents[index] }))
+    .sort((a, b) => b.loss - a.loss)
+
+  for (const { index } of byLoss.slice(0, Math.max(0, leftover))) cents[index]++
+
+  return cents.map((value) => value / 100)
 }

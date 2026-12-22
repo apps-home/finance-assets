@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "next dev --port 3000",
     "start": "next start",
-    "build": "next build"
+    "build": "next build",
+    "test": "vitest run"
   },
   "dependencies": {
     "@finance-assets-web/env": "workspace:*",
@@ -41,6 +42,7 @@
     "@types/react-dom": "^19.2.3",
     "prisma": "^7.8.0",
     "tailwindcss": "^4.3.0",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "^5.0.5"
   }
 }

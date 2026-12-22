@@ -13,7 +13,7 @@
     "build:db": "pnpm --filter @lib/finance-assets-db build",
     "build:auth": "pnpm --filter @lib/auth build",
     "build:libs": "pnpm build:db && pnpm build:auth",
-    "test": "pnpm --filter api test",
+    "test": "pnpm --filter api --filter web test",
     "test:cov": "pnpm --filter api test:cov",
     "test:e2e": "pnpm --filter api test:e2e",
     "lint": "biome lint --write .",

@@ -103,6 +103,8 @@ O E2E sobe o `AppModule`, que valida as variáveis de ambiente na inicializaçã
 }
 ```
 
+`pnpm test`, na raiz, roda os unitários da API e os do web. No web só há testes de funções puras (`*.spec.ts` ao lado do arquivo, `apps/web/vitest.config.mts`).
+
 Da raiz: `pnpm --filter api test`, `pnpm --filter api test:watch` e `pnpm --filter api test:e2e`.
 
 ---
