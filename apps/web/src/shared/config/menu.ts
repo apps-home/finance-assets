@@ -2,6 +2,7 @@ import {
   Activity,
   BadgeDollarSign,
   Briefcase,
+  FileText,
   FlaskConical,
   Home,
   type LucideIcon,
@@ -54,7 +55,8 @@ export const headerMenu: MenuEntry[] = [
     items: [
       { title: 'Proventos', path: '/dividends', icon: BadgeDollarSign },
       { title: 'Lista de Desejos', path: '/wishlist', icon: Star },
-      { title: 'Análise de Ativos', path: '/analysis', icon: ScanSearch }
+      { title: 'Análise de Ativos', path: '/analysis', icon: ScanSearch },
+      { title: 'Imposto de Renda', path: '/income-tax', icon: FileText }
     ]
   },
   ...devMenu

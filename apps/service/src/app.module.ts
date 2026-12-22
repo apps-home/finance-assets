@@ -9,6 +9,7 @@ import { WishlistModule } from './modules/assets/wishlist/wishlist.module'
 import { BudgetModule } from './modules/budgets/budget.module'
 import { DividendModule } from './modules/dividends/dividend.module'
 import { FundamentalsModule } from './modules/fundamentals/fundamentals.module'
+import { IncomeTaxModule } from './modules/income-tax/income-tax.module'
 import { PatrimonyItemModule } from './modules/patrimony-items/patrimony-item.module'
 import { PerformanceModule } from './modules/performance/performance.module'
 import { TransactionModule } from './modules/transactions/transaction.module'
@@ -28,7 +29,8 @@ import { UserModule } from './modules/user/user.module'
     TransactionModule,
     PriceAlertModule,
     PatrimonyItemModule,
-    FundamentalsModule
+    FundamentalsModule,
+    IncomeTaxModule
   ]
 })
 export class AppModule {}

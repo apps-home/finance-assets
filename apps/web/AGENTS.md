@@ -71,7 +71,7 @@ The shadcn components live in the shared package `@lib/ui` (`packages/lib-ui`), 
 ```
 src/
 ├── app/              # Next.js App Router pages and layouts
-├── features/         # Feature modules (assets, categories, dashboard, profile, wishlist)
+├── features/         # Feature modules (assets, categories, dashboard, income-tax, profile, wishlist)
 ├── infrastructure/   # Infrastructure layer
 │   ├── api/          # API client configuration
 │   └── services/     # External services integration

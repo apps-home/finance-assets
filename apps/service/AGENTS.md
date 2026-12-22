@@ -49,6 +49,7 @@ O schema é dividido em dois namespaces PostgreSQL: `better-auth` (autenticaçã
 | `asset_category_competences` | Registra em quais **anos** uma categoria possui registros, otimizando queries de filtro temporal. Campos: `id`, `categoryId`, `year`. Único por `(categoryId, year)`. |
 | `asset_dividends` | Provento de um ativo (dividendo, JCP, rendimento). Campos: `id`, `assetId`, `userId`, `type` (`DividendType`), `source` (`MANUAL`\|`SYNC`), `amount` (total **bruto** na moeda da categoria), `taxAmount` (impostos/taxas retidos, opcional), `rateAmount`, `quantity`, `exchangeRate`, `comDate`, `paymentDate`. Único por `(assetId, type, paymentDate)`. |
 | `asset_transactions` | Operação de um ativo. Campos: `id`, `assetId`, `userId`, `type` (`TransactionType`: `OPENING`\|`BUY`\|`SELL`\|`SPLIT`\|`REVERSE_SPLIT`\|`BONUS`), `source` (`MANUAL`\|`IMPORT`), `date` (data do negócio), `quantity`, `price` (unitário, na moeda da categoria; em `BONUS` é o custo atribuído), `fees`, `factor` (desdobramento/grupamento), `exchangeRate`, `notes`. Com operações, `assets.quantity` e `assets.averagePrice` são calculados a partir delas. |
+| `tax_declared_positions` | Posição que o usuário declarou no IR em 31/12 de um ano, usada no lugar da calculada. Campos: `id`, `userId`, `assetId`, `year`, `quantity`, `costInBrl`, `createdAt`, `updatedAt`. Único por `(assetId, year)`. |
 | `price_alerts` | Alerta de preço de um ativo **ou** de um item da wishlist (`CHECK` exige exatamente um). Campos: `id`, `userId`, `marketAssetId` (ticker vigiado, fixado na criação), `assetId?`, `wishlistId?`, `targetPrice` (na moeda da categoria da origem), `direction` (`PriceAlertDirection`: `ABOVE`\|`BELOW`), `status` (`PriceAlertStatus`: `ARMED`\|`TRIGGERED`), `lastTriggeredAt`, `lastTriggeredPrice`, `triggerCount`. Excluir a origem exclui os alertas. |
 
 | `stock_fundamentals` | Snapshot global (sem usuário) dos indicadores fundamentalistas das ações da B3, um registro por ticker, trocado a cada sync. Campos: `ticker` (único), `companyName`, `price`, `dividendYield`, `priceEarnings`, `returnOnEquity`, `netMargin`, `netDebtToEbit`, `avgDailyLiquidity`, `priceToBook`, `evToEbitda`, `returnOnInvestedCapital`, `currentRatio`, `revenueGrowth`, `fetchedAt` (Fundamentus) e `profitCagr`, `profitCagrYears`, `earningsYear`, `payoutRatio`, `cashConversion`, `profitConcentration`, `profitConcentrationQuarter`, `profitCagrUpdatedAt` (Yahoo, mantidos entre syncs). Percentuais em %. |
@@ -106,6 +107,7 @@ modules/
 ├── budgets/            # Registros mensais (AssetRecord)
 ├── dividends/          # Proventos por ativo (CRUD, resumos, próximos pagamentos, sync Yahoo/Polygon)
 ├── fundamentals/       # Análise fundamentalista de ações BR (6 filtros) e FIIs (6 tijolo, 4 papel), ranking da B3 (Fundamentus + Yahoo) e análise qualitativa por IA (Hermes)
+├── income-tax/         # Apoio à declaração de IR: Bens e Direitos (ano anterior x ano-base) e proventos por ficha
 ├── indicators/         # Cache de CDI diário e IPCA do Banco Central (renda fixa automática)
 ├── performance/        # Rentabilidade da carteira e por categoria vs CDI, Ibovespa, IFIX, S&P 500 e bitcoin (R$)
 ├── transactions/       # Operações por ativo (compra, venda, eventos), posição calculada e aporte do mês
@@ -233,6 +235,7 @@ Todos exigem `Authorization: Bearer <session token>` e respondem apenas com dado
 | **Dividends** | `POST /dividends`, `POST /dividends/backfill`, `GET /dividends`, `GET /dividends/summary`, `GET /dividends/upcoming`, `GET/PATCH/DELETE /dividends/:id` | `assetId`, `categoryId`, `categoryType`, `type`, `year` (em `GET /dividends`); `year` (em `/summary`) |
 | **Transactions** | `POST /transactions` (body com `assetId`), `GET /transactions`, `GET /transactions/contributions`, `PATCH/DELETE /transactions/:id` | `assetId`, `categoryId`, `from`, `to` (em `GET /transactions`); `year`, `month` (em `/contributions`) |
 | **Performance** | `GET /performance`, `GET /performance/assets` | `from`, `to` (`AAAA-MM`, opcionais); `scope` (`all`|`variable`|`fixed`, padrão `all`) |
+| **Income tax** | `GET /income-tax`, `PUT /income-tax/declared-positions` (body com `assetId`, `year`, `quantity`, `costInBrl`), `DELETE /income-tax/declared-positions/:id` | `year` (ano-base, obrigatório, até o ano atual) |
 | **Fundamentals** | `GET /fundamentals/portfolio`, `GET /fundamentals/screener`, `GET /fundamentals/:ticker` (ticker B3, ex.: `WEGE3`), `GET/POST /fundamentals/:ticker/insight` (análise qualitativa; body `{ force? }`) | `search`, `minPassed` (0–6), `minLiquidity` (R$, padrão 2,5 mi) em `/screener` |
 | **Fundamentals (FIIs)** | `GET /fundamentals/fiis/portfolio`, `GET /fundamentals/fiis/screener`, `GET /fundamentals/fiis/:ticker` | `search`, `kind` (`BRICK`\|`PAPER`\|`UNKNOWN`), `maxMissed` (0–6, filtros não aprovados), `minLiquidity` (R$, padrão 1 mi) em `/screener` |
 | **Fundamentals (EUA)** | `GET /fundamentals/us/portfolio`, `GET /fundamentals/us/:ticker` (ex.: `AAPL`, `BRK.B`) | — |
@@ -340,6 +343,17 @@ A wishlist não usa evento: `CreateWishlistUseCase` usa `ResolveMarketAssetWithQ
 - **Regras por categoria** (`domain/transaction-rules.ts`): renda fixa ainda não aceita operações (precisa de lotes por aplicação); compra e venda fora de BRL exigem `exchangeRate`; em BRL ele é descartado.
 - **Listagem:** `GET /transactions` devolve `{ transaction, asset, category, result }`, da mais recente para a mais antiga; `result` é o lucro/prejuízo de cada venda, calculado sobre todo o histórico do ativo mesmo com filtro de data.
 - **Aporte do mês:** `GET /transactions/contributions?year=&month=` soma por categoria compras (com taxas) menos vendas (sem taxas), em R$ pelo `exchangeRate` de cada operação. Saldo inicial e eventos não contam. O fechamento do mês na web usa esse valor como sugestão do aporte (que aceita valor negativo, para resgates).
+
+### Imposto de Renda (`modules/income-tax`)
+
+Apoio para atualizar a declaração pré-preenchida. O relatório é montado na leitura, a partir de operações e proventos; só o valor corrigido pelo usuário é gravado.
+
+- **Posição** (`domain/tax-position.ts`): quantidade e **custo em reais** em 31/12 do ano anterior e do ano-base. Em moeda estrangeira, cada compra usa o câmbio do dia dela. Sem o câmbio do saldo inicial, o custo fica `null` e o item leva aviso, nunca um valor estimado.
+- **Valor declarado** (`tax_declared_positions`): substitui a posição calculada de 31/12 daquele ano, e os anos seguintes partem dela. Não altera as operações.
+- **Situação** (`domain/tax-asset-item.ts`): `INCLUDE`, `UPDATE`, `CLOSE`, `BOUGHT_AND_SOLD` ou `UNCHANGED`. Renda fixa e ativo inativo sem operações ficam em listas separadas, sem valor.
+- **Proventos** (`domain/tax-income.ts`): por data de pagamento. JCP entra pelo líquido; dividendo do exterior, pelo bruto com o imposto à parte. A importação automática não separa JCP de dividendo nem traz a data exata do pagamento, por isso os avisos.
+- **Dólar** (`ExchangeRateGateway`): PTAX de venda do Banco Central (serviço PTAX, com o SGS de reserva), em memória. Sem resposta, vale o câmbio registrado na operação e `exchangeRateUnavailable` fica `true`.
+- **Códigos** de grupo, bem e rendimento são sugestões com base no IRPF 2026: revise a cada ano. Lucro e imposto das vendas ainda não são calculados.
 
 ### Rentabilidade e Benchmarks (`modules/performance`)
 
@@ -449,6 +463,7 @@ core/
 | **Gestão de Usuário** | Consulta de usuários e upload/download de avatar no Cloudflare R2. |
 | **Autenticação Segura** | Better Auth (OAuth Google, verificação de e-mail, sessões). A API valida o token da sessão em todas as rotas e isola os dados por usuário. |
 | **Proventos** | Registro e sincronização de dividendos/JCP/rendimentos por ativo, com resumos por mês, ano e classe (Ações BR, FIIs, Stocks US) e Yield on Cost. |
+| **Imposto de Renda** | O que mudou em Bens e Direitos em relação ao ano anterior e os proventos do ano por ficha da declaração. |
 | **Sistema de Notificações** | Integração com n8n para alertas de fechamento de mês e segurança de conta. |
 
 ---
